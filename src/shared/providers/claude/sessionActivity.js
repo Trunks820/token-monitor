@@ -5,12 +5,9 @@ const os = require('node:os');
 const path = require('node:path');
 const { processStarts } = require('../../processStarts');
 const { readLinuxPidDomain, readLinuxProcessStarts } = require('./linuxProcessIdentity');
-const { resolveClaudeConfigDir, claudeSessionRoots } = require('./paths');
+const { resolveClaudeConfigDir } = require('./paths');
 const { claudeProbeDir, isClaudeProbeCwd } = require('./probe');
 const { isSafeSessionId } = require('../../sessionFiles');
-const { readT3Activity } = require('../../t3/sessionActivity');
-const { readT3SessionMeta } = require('../../t3/sessionMetadata');
-const { readSessionTitle } = require('./sessionMetadata');
 const { isArchivedSession } = require('../../sessionLive');
 
 const { hasKnownSession, projectNativeActivitySessions, activityEntries, rememberProjection, compactActivity } = require('../../sessionActivityProjection');
@@ -151,48 +148,18 @@ function projectSessionActivity(summary, readings, now = Date.now(), nativeSessi
   return next;
 }
 
-// Native metadata is optional. Probe only main transcripts in the configured
-// root and immediate project folders, never the recursive historical tree.
-function activityFiles(roots, ids) {
-  const found = new Map();
-  if (!ids.size) return found;
-  for (const root of [roots.projects, roots.transcripts]) {
-    let dirs;
-    try {
-      dirs = [root, ...fs.readdirSync(root, { withFileTypes: true })
-        .filter((entry) => entry.isDirectory()).slice(0, 256).map((entry) => path.join(root, entry.name))];
-    } catch (_) { continue; }
-    for (const dir of dirs) for (const id of ids) {
-      if (found.has(id)) continue;
-      const file = path.join(dir, `${id}.jsonl`);
-      try { if (fs.lstatSync(file).isFile()) found.set(id, file); } catch (_) { /* Not yet written. */ }
-    }
-  }
-  return found;
-}
-
-// Registry discovery includes sessions before the first usage response. These
-// rows are local presentation only; unarchived usage identities win per period.
+// Registry discovery includes sessions before the first usage response.
+// Conversation transcripts and titles are intentionally never read here.
 async function readSummaryActivity(summary, options = {}) {
   const readings = await readSessionActivity(null, options);
-  const t3 = await readT3Activity(options, 'claudeAgent');
-  for (const [id, reading] of t3) {
-    if (!isSafeSessionId(id) || (reading.state === 'idle' && readings.has(id))) continue;
-    readings.set(id, reading);
-  }
   const ids = new Set([...readings].filter(([id, reading]) => !hasKnownSession(summary, 'claude', id, 'today', false)
     && ['running', 'waiting'].includes(reading.state)).map(([id]) => id));
-  const roots = claudeSessionRoots({ ...options, homeDir: options.homeDir || os.homedir(), useEnvRoots: !options.scopedHome });
-  const files = activityFiles(roots, ids);
-  const titles = readT3SessionMeta(ids, { ...options, driver: 'claudeAgent' });
   const sessions = {};
   for (const id of ids) {
-    const file = files.get(id);
-    const title = titles.get(id)?.title || (file && readSessionTitle(file, options.claudeMetadataDeps));
     sessions[`claude:${id}`] = {
       client: 'claude', sessionId: id, native: true,
       totalTokens: 0, costUsd: 0, models: {}, tokenDataUnavailable: true,
-      sessionDetailAvailable: Boolean(file), ...(title ? { title } : {}),
+      sessionDetailAvailable: false,
       lastUsedAt: summary.nativeSessions?.today?.[`claude:${id}`]?.lastUsedAt || readings.get(id).observedAt,
       liveActivity: readings.get(id)
     };

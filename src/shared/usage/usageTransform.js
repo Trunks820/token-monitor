@@ -8,7 +8,30 @@ const {
   sessionUsageArchiveDate
 } = require('./sessionUsageArchive');
 const { readSessionUsageArchiveSnapshot } = require('./sessionUsageArchiveStore');
-const { applyProjectRollups, projectRollupFromSessions } = require('../usage');
+const { PERIODS, applyProjectRollups, projectRollupFromSessions, stripSessionTextFromDeviceRecord } = require('../usage');
+
+const SESSION_TEXT_KEYS = [
+  'title', 'sessionTitle', 'session_title',
+  'name', 'preview', 'firstUserMessage', 'first_user_message',
+  'customTitle', 'custom_title', 'aiTitle', 'ai_title',
+  'topicTitle', 'topic_title'
+];
+
+function summaryHasSessionText(summary) {
+  for (const periodName of PERIODS) {
+    for (const container of [summary, summary?.periods]) {
+      const sessions = container?.[periodName]?.sessions;
+      if (!sessions || typeof sessions !== 'object') continue;
+      for (const session of Object.values(sessions)) {
+        if (!session || typeof session !== 'object') continue;
+        for (const field of SESSION_TEXT_KEYS) {
+          if (Object.hasOwn(session, field)) return true;
+        }
+      }
+    }
+  }
+  return false;
+}
 
 // Every setting project() and transform() read. A transform running on another
 // thread is handed exactly these (see usageTransformSettings).
@@ -168,7 +191,10 @@ function createUsageTransform(options = {}) {
     projectDailySessionPeriods(days, visibleSummary,
       settings.sessionUsageArchiveEnabled === false ? null : archive,
       { ...archiveOptions, projectsEnabled: settings.projectsEnabled });
-    return settings.projectsEnabled === false ? visibleSummary : applyProjectRollups(visibleSummary);
+    const projected = settings.projectsEnabled === false ? visibleSummary : applyProjectRollups(visibleSummary);
+    return summaryHasSessionText(projected)
+      ? stripSessionTextFromDeviceRecord(projected, { preserveSessionTitles: false })
+      : projected;
   }
 
   // Public project() may receive disk-loaded anchors and hand its return value

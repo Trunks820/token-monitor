@@ -1018,10 +1018,10 @@ html.native-high-contrast .dash-stage {
   white-space: nowrap;
 }
 
-/* Band 2: Centerpiece Optical Flow Topology / 3D / 2D Stage + Live Quotas */
+/* Band 2: Compact Horizontal Live Quotas Strip */
 .dash-visual-band {
   display: grid;
-  grid-template-columns: var(--dash-primary-cols);
+  grid-template-columns: minmax(0, 1fr);
   gap: 14px;
   align-items: stretch;
 }
@@ -2013,17 +2013,29 @@ html.native-liquid-glass .dash-skyline-reset-btn {
 
 .dash-quotas-viewport {
   position: relative;
-  flex: 1 1 auto;
-  min-height: 152px;
+  flex: none;
+  min-height: 0;
 }
 
-.dash-quotas-list {
-  position: absolute;
-  inset: 0;
-  align-content: start;
-  overflow-y: auto;
+.dash-quotas-col .dash-quotas-list {
+  position: static;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+  gap: 14px 28px;
+  align-items: start;
+  overflow: visible;
   scrollbar-width: none;
-  padding-right: 2px;
+  padding-right: 0;
+}
+.dash-quotas-col .dash-quotas-list > .home-limit-account {
+  grid-column: auto;
+  grid-template-columns: 10px fit-content(42%) fit-content(26%) minmax(44px, 1fr) auto;
+  column-gap: 8px;
+  row-gap: 6px;
+  padding: 0;
+}
+.dash-quotas-col .dash-quotas-list > .home-limit-account + .home-limit-account::before {
+  display: none;
 }
 .dash-quotas-list::-webkit-scrollbar { display: none; }
 
@@ -2302,6 +2314,11 @@ html.native-liquid-glass .dash-skyline-reset-btn {
   transition: background-color 140ms ease;
 }
 
+.dash-session-row,
+.dash-project-row {
+  cursor: default;
+}
+
 .dash-session-row + .dash-session-row::before,
 .dash-project-row + .dash-project-row::before,
 .dash-device-row + .dash-device-row::before {
@@ -2320,8 +2337,6 @@ html.native-liquid-glass .dash-skyline-reset-btn {
   );
 }
 
-.dash-session-row:hover,
-.dash-project-row:hover,
 .dash-device-row:hover {
   background: rgba(var(--overlay-rgb), 0.05);
 }

@@ -436,7 +436,6 @@ function createSyncContentRuntime({
   }
   function configure(options = {}) {
     const captured = invalidate();
-    let admissionSignal = uploadController.signal;
     let admissionJournal = null;
     // Revocation is synchronous locally, before waiting behind any network work.
     if (options.kind === 'sessionTitles' && options.enabled === false && options.identity === captured.identity) {
@@ -464,34 +463,7 @@ function createSyncContentRuntime({
         } else {
           await discover(captured, true);
           if (kind === 'sessionTitles') {
-            if (titleCleanupBlocksAdmission(captured, state())) throw syncError('cleanup_pending');
-            if (options.confirmed !== true) throw syncError('confirmation_required');
-            if (!capabilities.sessionTitles.enabled) throw syncError('titles_not_allowed');
-            if (admissionSignal.aborted) throw syncError('hub_changed');
-            if (state().enabled.sessionTitles) return { ok: true, status: status() };
-            // A separate random journal ID lets restart distinguish a committed
-            // admission from a later OFF journal at this same destination.
-            admissionJournal = { ...captured, identity: crypto.randomUUID() };
-            if (capabilities.sessionTitles.scopedCleanup === true) admissionJournal.owner = admissionJournal.identity;
-            titleEnablePending = { identity: captured.identity, owner: admissionJournal.owner };
-            cleanupContexts.set(admissionJournal.identity, admissionJournal);
-            try { saveCleanupContext(admissionJournal); }
-            catch (_) {
-              // No enable has been sent. Keep the ordinary current-context OFF
-              // obligation, which restart can retry even if this write failed.
-              cleanupContexts.delete(admissionJournal.identity);
-              admissionJournal = null;
-              throw syncError('cleanup_pending');
-            }
-            abortUploads();
-            admissionSignal = uploadController.signal;
-            const saved = state();
-            persist({ ...saved, enabled: { ...saved.enabled, sessionTitles: false },
-              pendingTitleCleanup: [...saved.pendingTitleCleanup, { identity: admissionJournal.identity,
-                deviceId: captured.deviceId, destination: destinationLabel(captured), owner: admissionJournal.owner }] }, true);
-            // Both stores now contain the obligation before the server can turn ON.
-            await ensureTitlePolicy(captured, true, false, admissionJournal.owner, Boolean(admissionJournal.owner));
-            if (admissionSignal.aborted) throw syncError('hub_changed');
+            throw syncError('titles_not_allowed');
           } else {
             if (!['local', 'server'].includes(options.source)) throw syncError('confirmation_required');
             const remote = await readDocument(captured, kind);
@@ -554,38 +526,17 @@ function createSyncContentRuntime({
     return enqueue(async () => {
       const captured = invalidate();
       const disabled = { syncSessionTitles: false, identity: captured.identity, signal: uploadController.signal };
-      let renewalOwner;
       try {
         await retryCleanup();
-        const desired = !storageBlocked && state().identity === captured.identity && state().enabled.sessionTitles;
-        await discover(captured, desired);
+        await discover(captured, false);
         assertCurrent(captured);
-        if (!desired || !state().enabled.sessionTitles || !capabilities.sessionTitles.enabled) {
-          if (capabilities.sessionTitles.scopedCleanup !== true && !state().titleOwner
-            && titlePolicy?.enabled !== false) await ensureTitlePolicy(captured, false);
-          return disabled;
-        }
-        // The server can revoke generations while this process is offline (or
-        // disable and re-enable receiving between uploads). Renew the admitted
-        // generation rather than reusing an indefinitely cached permission.
-        renewalOwner = state().titleOwner;
-        const policy = await ensureTitlePolicy(captured, true, true, renewalOwner);
-        if (!state().enabled.sessionTitles) return disabled;
-        return { ...disabled, syncSessionTitles: true, sessionTitleSyncGeneration: policy.generation };
+        if (capabilities.sessionTitles.scopedCleanup !== true && !state().titleOwner
+          && titlePolicy?.enabled !== false) await ensureTitlePolicy(captured, false);
+        return disabled;
       } catch (failure) {
         if (isCurrent(captured)) {
           const saved = state();
           error = saved.pendingTitleCleanup.length ? 'cleanup_pending' : failure.code || 'unreachable';
-          if (failure.code === 'title_owner_changed' && renewalOwner && renewalOwner === saved.titleOwner
-            && saved.enabled.sessionTitles && !disabled.signal.aborted) {
-            // The Hub has already retired this admission. Only fresh consent may claim another.
-            abortUploads();
-            disabled.signal = uploadController.signal;
-            try {
-              persist({ ...saved, enabled: { ...saved.enabled, sessionTitles: false } }, true);
-              error = saved.pendingTitleCleanup.length ? 'cleanup_pending' : '';
-            } catch (_) { error = 'cleanup_pending'; }
-          }
         }
         emit();
         return disabled;

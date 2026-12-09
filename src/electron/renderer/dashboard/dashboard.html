@@ -26,7 +26,6 @@
           <nav class="dash-tabs" aria-label="Dashboard views">
             <button id="activityTab" type="button" class="dash-tab active" data-tab="activity" data-i18n="dashboard.tab.activity">Overview</button>
             <button id="trendsTab" type="button" class="dash-tab" data-tab="trends" data-i18n="dashboard.tab.trends">Trends</button>
-            <button id="subscriptionsTab" type="button" class="dash-tab" data-tab="subscriptions" data-i18n="dashboard.tab.subscriptions">Subscriptions</button>
           </nav>
         </div>
 
@@ -58,13 +57,6 @@
                 <select id="dashRibbonMode">
                   <option value="tools" data-i18n="dashboard.settings.ribbonTools">AI tools</option>
                   <option value="tokens" data-i18n="dashboard.settings.ribbonTokens">Token types</option>
-                </select>
-              </div>
-              <div class="settings-item">
-                <label for="dashFlowMode" class="settings-item-text settings-item-title" data-i18n="dashboard.settings.flowMode">Live Flow animation</label>
-                <select id="dashFlowMode">
-                  <option value="sync" data-i18n="dashboard.settings.flowModeSync">Synchronized</option>
-                  <option value="stagger" data-i18n="dashboard.settings.flowModeStagger">Staggered</option>
                 </select>
               </div>
             </section>
@@ -167,45 +159,6 @@
             </section>
 
             <div class="dash-visual-band">
-              <section id="dashActivityCol" class="dash-glass-card dash-activity-col">
-                <div class="dash-section-head">
-                  <div class="dash-heatmap-title-group">
-                    <h2 id="dashStageTitle" class="dash-section-title" data-i18n="dashboard.topology.title">Live Neural Flow</h2>
-                    <span id="dashHeatmapMeta" class="dash-surface-sub"></span>
-                  </div>
-                  <div class="dash-activity-controls">
-                    <div id="dashHeatmapMetricControl" class="seg seg--sm hidden" data-control="heatmapMetric">
-                      <button type="button" class="seg-btn" data-val="tokens" aria-pressed="false" data-i18n="dashboard.heatmap.tokens">Tokens</button>
-                      <button type="button" class="seg-btn active" data-val="cost" aria-pressed="true" data-i18n="dashboard.heatmap.cost">Cost</button>
-                    </div>
-                    <div class="seg seg--sm" data-control="stageView">
-                      <button type="button" class="seg-btn active" data-view="flow" aria-pressed="true" data-i18n="dashboard.stage.flow">Live Flow</button>
-                      <button type="button" class="seg-btn" data-view="3d" aria-pressed="false" data-i18n="dashboard.stage.activity3d">3D</button>
-                      <button type="button" class="seg-btn" data-view="2d" aria-pressed="false" data-i18n="dashboard.stage.activity2d">2D</button>
-                    </div>
-                  </div>
-                </div>
-                <div id="dashTopology" class="dash-topo-wrap"></div>
-                <div id="dashSkylineStage" class="dash-skyline-stage hidden">
-                  <span id="dashSkylineKeyboardHint" hidden data-i18n="dashboard.skyline.keyboard">Arrow keys orbit. Shift and arrows pan. Plus and minus zoom. Zero resets the camera.</span>
-                  <div id="dashSkylineCanvasHost" class="dash-skyline-canvas-host"></div>
-                  <div id="dashSkylineToolLegend" class="dash-skyline-tool-legend hidden"></div>
-                  <div id="dashSkylineHint" class="dash-skyline-hint" data-i18n="dashboard.skyline.hint">Drag to orbit · Scroll or right/middle-drag to pan · Double-click to reset</div>
-                  <div id="dashSkylineHud" class="dash-skyline-hud">
-                    <div class="seg seg--sm seg--xs" data-control="skylineColor">
-                      <button type="button" class="seg-btn active" data-color="heat" aria-pressed="true" data-i18n="dashboard.skyline.colorHeat">Heat</button>
-                      <button type="button" class="seg-btn" data-color="tool" aria-pressed="false" data-i18n="dashboard.skyline.colorTool">Top tool</button>
-                    </div>
-                    <button id="skylineReset" type="button" class="dash-skyline-reset-btn" aria-label="Reset view">↺</button>
-                  </div>
-                </div>
-                <div id="dashHeatmap" class="dash-heatmap-wrap hidden"></div>
-                <div id="dashHeatFooter" class="dash-heat-footer hidden">
-                  <span id="dashHeatSummary" class="dash-heat-summary"></span>
-                  <div id="dashHeatLegend" class="dash-heat-legend hidden" aria-hidden="true"></div>
-                </div>
-              </section>
-
               <section id="dashQuotasCard" class="dash-glass-card dash-quotas-col home-module-limits">
                 <div class="dash-section-head">
                   <h2 class="dash-section-title" data-i18n="home.limits">Limits</h2>
@@ -230,7 +183,6 @@
                     <button type="button" class="seg-btn active" data-work="sessions" aria-pressed="true" data-i18n="dashboard.work.all">All</button>
                     <button type="button" class="seg-btn" data-work="running" aria-pressed="false" data-i18n="dashboard.work.running">Running</button>
                     <button type="button" class="seg-btn" data-work="workspaces" aria-pressed="false" data-i18n="dashboard.work.workspaces">Workspaces</button>
-                    <button type="button" class="seg-btn" data-work="devices" aria-pressed="false" data-i18n="dashboard.work.devices">Devices</button>
                   </div>
                 </div>
                 <div id="dashWorkPanel" class="dash-work-list"></div>
@@ -295,8 +247,6 @@
               <div id="dashDailyLedger" class="dash-ledger"></div>
             </section>
           </section>
-
-          <section id="subscriptionsPane" class="dash-pane hidden" data-i18n-aria-label="dashboard.tab.subscriptions" aria-label="Subscriptions"></section>
         </main>
       </div>
 
@@ -366,15 +316,7 @@
     <script src="../../windowsBackdropMode.js"></script>
     <script src="../accountIdentity.js"></script>
     <script src="../overlayScrollbar.js" data-surfaces="dashboard"></script>
-    <script src="../../../shared/subscriptionDisplay.js"></script>
-    <script src="../../../shared/subscriptionText.js"></script>
-    <script src="../subscriptionUi.js"></script>
-    <script src="../subscriptionEditor.js"></script>
-    <script src="subscriptionsDrawer.js"></script>
-    <script src="subscriptionsView.js"></script>
     <script src="dashboardModel.js"></script>
-    <script src="activitySkyline3d.js"></script>
-    <script src="topologyBeams.js"></script>
     <script src="dashboard.js"></script>
   </body>
 </html>

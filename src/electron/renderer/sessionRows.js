@@ -310,14 +310,9 @@
     return typeof value === 'string' ? value.trim() : '';
   }
 
-  function sessionTitleForDisplay(session) {
-    const title = textValue(session?.title);
-    // OMP persists its title card as <icon> <CODE>: <title>, including /rename
-    // titles. Hide only a private-use icon in that prefix; retain the code,
-    // body and original record for archives/sync, and leave other clients alone.
-    return session?.client === 'omp'
-      ? title.replace(/^[\uE000-\uF8FF\u{F0000}-\u{FFFFD}\u{100000}-\u{10FFFD}] (?=[A-Z0-9]{1,6}: \S)/u, '')
-      : title;
+  function sessionTitleForDisplay() {
+    // Conversation titles are intentionally never displayed.
+    return '';
   }
 
   function clearButtonSemantics(element) {
@@ -439,10 +434,6 @@
     return percent > 0 && percent < 1 ? '<1%' : `${Math.round(Math.min(100, percent))}%`;
   }
 
-  function isBackgroundReviewSession(session) {
-    return textValue(session?.sessionKind) === 'background-review';
-  }
-
   const botIdentityCache = new WeakMap();
   const botIdSets = new WeakMap();
 
@@ -490,9 +481,9 @@
     return result;
   }
 
-  function sessionRowDetailAvailable(row) {
-    return ['antigravity', 'claude', 'codebuddy', 'codex', 'opencode', 'dsh', 'workbuddy', 'pi', 'omp', 'senpi'].includes(row?.client)
-      || (row?.client === 'reasonix' && row.sessionDetailAvailable === true);
+  function sessionRowDetailAvailable() {
+    // Session Details feature is decommissioned; session rows are read-only.
+    return false;
   }
 
   function nativeSessionRow(session, key, options, now) {
@@ -506,13 +497,12 @@
     const palette = options.fallbackColors || fallbackColors;
     const client = textValue(session?.client);
     if (!client) return null;
-    const { clientLabel, titleParts, modelLabel } = sessionTitleParts(
+    const { clientLabel, modelLabel } = sessionTitleParts(
       { ...session, client },
       labels,
       client === 'codex' ? 'Codex' : client === 'claude' ? 'Claude Code' : client,
       session?.model
     );
-    const cacheLabel = tokenDataUnavailable ? '' : cacheHitLabel(session);
     const usageMetrics = sessionUsageMetrics(
       tokenDataUnavailable
         ? { ...session, inputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0,
@@ -520,51 +510,33 @@
         : session
     );
     const activityTime = sessionActivityLabel(session, now);
-    const subtitleParts = [
-      activityTime,
-      messageLabel(session),
-      cacheLabel,
-      tokenRateLabel(session)
-    ].filter(Boolean);
-    // One derivation, not two: the boolean is a projection of the three-state
-    // value, so a row can never be marked running by one reading and idle by the
-    // other. `isRunningSession` itself delegates to `sessionActivityState` for the
-    // same reason.
     const activityState = sessionActivityState(session, now);
     const running = activityState === 'running';
-    const parentClient = textValue(session?.parentClient) || client;
-    const parentSessionId = textValue(session?.parentSessionId);
-    const subagent = Boolean(parentSessionId) && (parentClient !== client || parentSessionId !== session.sessionId)
-      && !isBackgroundReviewSession(session);
-    const sessionTitle = client === 'reasonix' ? sessionTitleForDisplay(session) : '';
     return {
       key: `session:${key}`,
       kind: 'session',
-      name: sessionTitle || titleParts.join(' · '),
+      name: modelLabel || clientLabel || '—',
       modelLabel,
       modelTooltipEntries: sessionModelTooltipEntries(session, {
         unattributedLabel: options.unattributedLabel,
         latestModelLabel: options.latestModelLabel,
         formatTokens: options.formatTokens
       }),
-      subtitle: (sessionTitle ? titleParts : subtitleParts).join(' · '),
-      activity: sessionTitle ? subtitleParts.join(' · ') : undefined,
-      activitySummary: subtitleParts.join(' · '),
+      subtitle: activityTime,
+      activity: undefined,
+      activitySummary: activityTime,
       activityTime,
       usageMetrics,
       running: running || undefined,
       activityState,
-      // Decided by the shared gate, not by `running`: it follows the recency
-      // window so the reading survives the turn ending, and the dock's card
-      // calls the same function so the two cannot disagree.
-      context: sessionContextForRow(session, now),
+      context: undefined,
       latestModel: session.latestModel,
-      reasoningEffort: session.reasoningEffort,
-      detail: sessionIdLabel(session?.sessionId || key),
+      reasoningEffort: undefined,
+      detail: '',
       value,
       tokenDataUnavailable,
       cost: tokenDataUnavailable ? 0 : finiteNumber(session?.costUsd ?? session?.reportedCostUsd),
-      sessionDetailAvailable: session?.sessionDetailAvailable === true,
+      sessionDetailAvailable: false,
       color: colors[client] || stable(key, palette),
       stale: false,
       client,
@@ -573,12 +545,8 @@
       nativeSessionId: textValue(session?.nativeSessionId),
       t3ThreadId: textValue(session?.t3ThreadId),
       modelTokens: session?.models || (session?.model ? { [session.model]: value } : {}),
-      parentKey: subagent ? `session:${parentClient}:${parentSessionId}` : undefined,
-      subagent: subagent || undefined,
-      subagentLabel: subagent ? options.subagentLabel || 'Subagent' : undefined,
-      backgroundReview: isBackgroundReviewSession(session) || undefined,
       sortTime: sessionTimestampValue(session),
-      title: `${clientLabel} session ${sessionIdLabel(session?.sessionId || key)}`
+      title: [modelLabel || clientLabel, activityTime].filter(Boolean).join(' · ')
     };
   }
 
@@ -624,8 +592,6 @@
     const colorForModel = typeof options.modelColor === 'function' ? options.modelColor : null;
     const stable = typeof options.stableColor === 'function' ? options.stableColor : stableColor;
     const palette = options.fallbackColors || fallbackColors;
-    const archivedLabel = options.archivedLabel || 'Archived';
-    const subagentLabel = options.subagentLabel || 'Subagent';
     const now = options.now || new Date();
     // A day may contain only Claude usage from a bot conversation that used a
     // grok-bot model earlier. Join evidence by conversation id, never by model.
@@ -650,47 +616,28 @@
         if (isReasonixSyntheticSession(session, key)) return null;
         const value = finiteNumber(session?.totalTokens);
         if (value <= 0) return null;
-        const { client, titleParts, clientLabel, modelLabel, sessionTitle, detail, message,
-          cacheHit, tokenRate, usageMetrics, modelTooltipEntries } =
+        const { client, clientLabel, modelLabel, usageMetrics, modelTooltipEntries } =
           sessionRowLabels(session, key, options, previousLabels, nextLabels);
-        const sessionId = session?.sessionId || key;
         const archived = session?.archived === true || session?.deleted === true || session?.sourceDeleted === true;
-        // One derivation, as above. An archived session is idle whatever its
-        // timestamp says: the source it was read from is gone, so nothing can
-        // still be appending, which is what `sessionActivityState` already
-        // enforces through `isArchivedSession`.
         const activityState = sessionActivityState(session, now);
         const running = activityState === 'running';
-        const backgroundReview = isBackgroundReviewSession(session);
-        const parentSessionId = textValue(session?.parentSessionId);
-        const parentClient = textValue(session?.parentClient) || client;
-        const subagent = Boolean(parentSessionId) && (parentClient !== client || parentSessionId !== sessionId) && !backgroundReview;
         const activityTime = sessionActivityLabel(session, now);
-        const activityParts = [
-          archived ? archivedLabel : '',
-          activityTime,
-          message,
-          cacheHit,
-          tokenRate
-        ].filter(Boolean);
-        const activitySummary = activityParts.join(' · ');
-        if (subagent) activityParts.splice(archived ? 1 : 0, 0, subagentLabel);
+        const displayModel = modelLabel || clientLabel || '—';
         return {
           key: `session:${key}`,
           kind: 'session',
-          name: sessionTitle || titleParts.join(' · '),
+          // Pure numeric session ranking: model, timestamp, tokens, cost only.
+          name: displayModel,
           projectLabel: textValue(session.projectLabel),
           modelLabel,
           modelTooltipEntries,
-          subtitle: (sessionTitle ? titleParts : activityParts).join(' · '),
-          activity: sessionTitle ? activityParts.join(' · ') : undefined,
-          // Group members show their role beside the tool/model, separately
-          // from the activity line. Keep archive status with the activity.
-          activitySummary,
+          subtitle: activityTime,
+          activity: undefined,
+          activitySummary: activityTime,
           activityTime,
-          archivedLabel: archived ? archivedLabel : '',
+          archivedLabel: '',
           usageMetrics,
-          detail,
+          detail: '',
           value,
           cost: finiteNumber(session?.costUsd),
           ...(session?.unpricedTokens > 0 ? { unpricedTokens: finiteNumber(session.unpricedTokens) } : {}),
@@ -699,27 +646,19 @@
           archived: archived || undefined,
           running: running || undefined,
           activityState,
-          context: activityState === 'idle' ? undefined : sessionLive.sessionContextRow(session),
+          context: undefined,
           latestModel: session.latestModel,
-          reasoningEffort: session.reasoningEffort,
-          contextSnapshot: !archived ? sessionLive.sessionContextRow(session) : undefined,
-          promptCache: sessionLive.sessionPromptCacheForRow(session, now),
+          reasoningEffort: undefined,
+          contextSnapshot: undefined,
+          promptCache: undefined,
           client,
           clientLabel,
           sourceDevice: session.sourceDevice,
           nativeSessionId: textValue(session?.nativeSessionId),
           t3ThreadId: textValue(session?.t3ThreadId),
-          titled: Boolean(sessionTitle) || undefined,
-          // Raw per-model tokens, so a group row can rebuild its model label and
-          // tooltip from every member rather than from one of them.
           modelTokens: session?.models,
-          backgroundReview: backgroundReview || undefined,
-          subagent: subagent || undefined,
-          subagentLabel: subagent ? subagentLabel : undefined,
-          parentKey: subagent ? `session:${parentClient}:${parentSessionId}` : undefined,
-          grokBot: grokBot || undefined,
           sortTime: sessionTimestampValue(session),
-          title: `${clientLabel} session${detail ? ` ${detail}` : ''}`
+          title: [displayModel, activityTime].filter(Boolean).join(' · ')
         };
       })
       .filter(Boolean);
@@ -984,15 +923,13 @@
   }
 
   function sessionListRows(rows, options) {
-    const grouped = groupSessionRows(rows, options);
-    // Keep the tool/model presentation when the user hides session titles.
-    if (options?.sessionTitlesEnabled === false) return grouped;
-    // A project identifies a standalone row on the list. Group members and
-    // transcript headings still use the session's own title or tool/model.
-    return grouped.map(row => {
-      if (row.kind !== 'session' || row.titled || !row.projectLabel) return row;
-      return { ...row, name: row.projectLabel, subtitle: row.name, activity: row.subtitle,
-        sessionDetailHeading: row.name };
+    // Keep sessions as a flat, ungrouped numeric ranking (time, model, tokens, cost).
+    const list = Array.isArray(rows) ? [...rows] : [];
+    return list.sort((a, b) => {
+      const recent = finiteNumber(b.sortTime) - finiteNumber(a.sortTime);
+      const tokens = finiteNumber(b.value) - finiteNumber(a.value);
+      return (options?.sortBy === 'tokens' ? tokens || recent : recent || tokens)
+        || finiteNumber(b.cost) - finiteNumber(a.cost) || String(a.name || '').localeCompare(String(b.name || ''));
     });
   }
 

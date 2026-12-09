@@ -75,7 +75,7 @@ function createLocalUsageStore(options = {}) {
     if (!db) return false;
     const observedAt = new Date(now).toISOString();
     const metadata = {
-      title: String(thread.name || '').trim(), model: thread.model, cwd, environmentId,
+      model: thread.model, cwd, environmentId,
       createdAt: thread.createdAt, turnEnded: thread.status?.type === 'idle',
       contextTokens: last.total, contextWindow: tokenUsage.modelContextWindow || 0
     };
@@ -131,7 +131,10 @@ function createLocalUsageStore(options = {}) {
     try {
       const row = db.prepare('SELECT metadata FROM threads WHERE account_key = ? AND thread_id = ?').get(accountKey, threadId);
       const previous = row ? JSON.parse(row.metadata) : null;
-      const next = previous ? { ...previous, ...patch } : null;
+      const sanitizedPatch = patch && typeof patch === 'object' ? { ...patch } : {};
+      delete sanitizedPatch.title;
+      const next = previous ? { ...previous, ...sanitizedPatch } : null;
+      if (next) delete next.title;
       const changed = previous && JSON.stringify(next) !== JSON.stringify(previous);
       if (changed) db.prepare('UPDATE threads SET metadata = ? WHERE account_key = ? AND thread_id = ?')
         .run(JSON.stringify(next), accountKey, threadId);
@@ -148,11 +151,15 @@ function createLocalUsageStore(options = {}) {
     if (!db) return [];
     return db.prepare(`SELECT r.*, t.metadata FROM requests r JOIN threads t
       ON r.account_key = t.account_key AND r.thread_id = t.thread_id ORDER BY r.observed_at, r.checkpoint_total`)
-      .all().map((row) => ({
-        ...JSON.parse(row.metadata),
-        threadId: row.thread_id, turnId: row.turn_id, model: row.model,
-        cwd: row.cwd, observedAt: row.observed_at, usage: JSON.parse(row.usage)
-      }));
+      .all().map((row) => {
+        const meta = JSON.parse(row.metadata);
+        delete meta.title;
+        return {
+          ...meta,
+          threadId: row.thread_id, turnId: row.turn_id, model: row.model,
+          cwd: row.cwd, observedAt: row.observed_at, usage: JSON.parse(row.usage)
+        };
+      });
   }
 
   function close() {

@@ -14,7 +14,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { senpiWatchSources } = require('./providers/senpi/paths');
 const {
-  antigravityCliDataDir, canonicalWatchPath, canonicalWatchFilePath,
+  antigravityCliDataDir, canonicalWatchPath,
   clientSourceRoots, copilotExporterWatch
 } = require('./clientSources');
 const { dirExists } = require('./clientSourceObservations');
@@ -23,8 +23,6 @@ const { ANTIGRAVITY_ACP_SOURCE_ID, discoverAntigravityAcpPaths, orcaUserDataDir 
 const { activityWatchIgnored, comparablePath } = require('./sessionActivityWatch');
 const { tokscaleHomeDir } = require('./tokscaleConfig');
 const { antigravityDataRoots } = require('./providers/antigravity/selfSync');
-const { antigravityConversationSummaryCandidates } = require('./providers/antigravity/sessionMetadata');
-const { cliContextPath } = require('./providers/antigravity/cliContext');
 const { cursorDesktopWatchRoots, isCursorDesktopStateWrite } = require('./providers/cursor/desktopState');
 const { catpawDatabaseName } = require('./providers/catpaw/paths');
 const { isDshSessionLogName } = require('./providers/dsh/sessionFiles');
@@ -93,17 +91,9 @@ function selfSyncSourceRootsForClients(clientsCsv, options = {}) {
   return rootsByClient;
 }
 
-function antigravityMetadataWatchSources(options = {}) {
-  const catalogs = antigravityConversationSummaryCandidates({
-    home: options.homeDir || os.homedir(),
-    env: options.env || process.env,
-    useEnvRoot: options.useEnvRoot !== false,
-    antigravityAcpPaths: options.antigravityAcpPaths
-  });
-  return [...catalogs, cliContextPath(options)].map((candidate) => {
-    const file = canonicalWatchFilePath(candidate);
-    return { file, dir: path.dirname(file) };
-  });
+function antigravityMetadataWatchSources() {
+  // Conversation summary databases are never read or watched.
+  return [];
 }
 
 function qoderWatchPath(dir) {

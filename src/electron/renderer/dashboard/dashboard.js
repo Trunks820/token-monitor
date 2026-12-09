@@ -681,7 +681,7 @@ function syncDashboardSettings(settings) {
   els.velocity?.classList.toggle('hidden', !dashboardSettings.velocity.checked);
   els.quotasCard?.classList.toggle('hidden', !dashboardSettings.quotas.checked);
   els.velocity?.parentElement?.classList.toggle('dash-band-single', !dashboardSettings.velocity.checked);
-  els.visualBand?.classList.toggle('dash-band-single', !dashboardSettings.quotas.checked);
+  els.visualBand?.classList.toggle('hidden', !dashboardSettings.quotas.checked);
 }
 
 function populateDashboardSettings() {
@@ -2085,15 +2085,6 @@ function clientMarksHtml(marks, { shares = false } = {}) {
   return `<span class="dash-client-marks${withShares ? ' has-shares' : ''}" role="img" aria-label="${escapeHtml(names)}">${items}${more}</span>`;
 }
 
-function setClientMarks(container, marks, options) {
-  const html = clientMarksHtml(marks, options);
-  if (container.dataset.marks !== html) {
-    container.dataset.marks = html;
-    container.innerHTML = html;
-    applySwatchColors(container);
-  }
-}
-
 function sessionStateIconHtml(activityState) {
   if (!sessionLiveApi?.sessionStateMarkup) return '';
   return `<span class="home-session-state" data-state="${escapeHtml(activityState)}">`
@@ -2124,57 +2115,27 @@ function replaySessionStateChanges(container, previousStates) {
   for (const [node, activityState] of changed) node.dataset.state = activityState;
 }
 
-function sessionRowParts(s, overview) {
-  const showDevice = overview?.fleet?.isFleetMode && state.selectedDeviceId === 'all';
-  const metaParts = [];
-  if (showDevice && (s.deviceName || s.sourceDevice?.name)) {
-    const devIcon = s.deviceKind
-      ? `<span class="dash-session-dev-icon device-kind-icon device-kind-${escapeHtml(s.deviceKind)}" aria-hidden="true"></span>`
-      : '';
-    metaParts.push(`${devIcon}<span>${escapeHtml(s.deviceName || s.sourceDevice?.name)}</span>`);
-  }
-  if (s.projectLabel) metaParts.push(`<span>${escapeHtml(s.projectLabel)}</span>`);
-  const modelText = s.modelLabel || s.latestModel;
-  if (modelText) metaParts.push(`<span>${escapeHtml(modelText)}</span>`);
-  const effort = sessionRowsApi.sessionReasoningEffortForRow({ client: s.client, reasoningEffort: s.reasoningEffort });
-  if (effort) metaParts.push(sessionEffortHtml(effort));
-
-  const subExtras = [];
-  const groupBadge = sessionGroupBadgeLabel(s);
-  if (groupBadge) {
-    subExtras.push(`<span class="dash-session-badge">${escapeHtml(groupBadge)}</span>`);
-  }
-  if (s.context) {
-    const toneAttr = s.context.tone ? ` data-tone="${escapeHtml(s.context.tone)}"` : '';
-    const scale = Math.max(0, Math.min(1, Number(s.context.displayPercent || 0) / 100)).toFixed(3);
-    subExtras.push(
-      `<span class="home-session-context"${toneAttr}>`
-      + `<span class="home-session-context-meter"><span class="home-session-context-fill" data-w="${scale}"></span></span>`
-      + `<span class="home-session-context-value">${s.context.displayPercent}%</span>`
-      + `</span>`
-    );
-  } else if (s.promptCache) {
-    subExtras.push(`<span class="dash-session-badge is-warm">${escapeHtml(t('session.cacheEstimate', { minutes: s.promptCache.minutes }))}</span>`);
-  }
-
+function sessionRowParts(s) {
+  // Pure numeric session ranking: time only on the secondary line.
+  const timeText = sessionRowsApi.compactSessionTime(s.lastUsedAt, new Date()) || '—';
   return {
-    joinedMeta: metaParts.join('<span class="dash-meta-dot" aria-hidden="true">·</span>'),
-    subExtrasHtml: subExtras.join('')
+    joinedMeta: `<span>${escapeHtml(timeText)}</span>`,
+    subExtrasHtml: ''
   };
 }
 
-function renderSessionRowsHtml(list, overview) {
+function renderSessionRowsHtml(list) {
   return list.slice(0, 12).map((s) => {
     const iconHtml = s.iconClass
       ? `<span class="dash-session-brand row-icon ${escapeHtml(s.iconClass)}" aria-hidden="true"></span>`
       : `<span class="dash-bd-swatch" data-c="${displayColor(s.color)}"></span>`;
-    const stateHtml = sessionStateIconHtml(s.activityState);
-    const { joinedMeta, subExtrasHtml } = sessionRowParts(s, overview);
-    return `<div class="dash-session-row state-${escapeHtml(s.activityState)}" data-session-key="${escapeHtml(s.key)}" tabindex="0" role="button">`
-      + `<span class="dash-session-lead">${iconHtml}${stateHtml}</span>`
+    const { joinedMeta } = sessionRowParts(s);
+    const modelName = s.modelLabel || s.latestModel || s.clientLabel || '—';
+    return `<div class="dash-session-row state-${escapeHtml(s.activityState)}" data-session-key="${escapeHtml(s.key)}">`
+      + `<span class="dash-session-lead">${iconHtml}</span>`
       + `<div class="dash-session-body">`
-      + `<div class="dash-session-title"><span class="dash-session-title-text">${escapeHtml(s.title)}</span></div>`
-      + `<div class="dash-session-sub"><span class="dash-session-meta-text">${joinedMeta}</span>${subExtrasHtml}</div>`
+      + `<div class="dash-session-title"><span class="dash-session-title-text">${escapeHtml(modelName)}</span></div>`
+      + `<div class="dash-session-sub"><span class="dash-session-meta-text">${joinedMeta}</span></div>`
       + `</div>`
       + `<div class="dash-session-metrics">`
       + `<span class="dash-row-tokens">${escapeHtml(formatCompact(s.totalTokens))}</span>`
@@ -2342,44 +2303,23 @@ function renderWorkPanel(overview) {
     }
     const visibleWs = workspaces.slice(0, 12);
     // A device name only distinguishes rows when more than one device appears.
-    const showDevices = new Set(visibleWs.flatMap((w) => w.devices || [])).size > 1;
-    const deviceKinds = new Map((overview?.fleet?.machines || []).map((m) => [m.name, m.deviceKind]));
-    // Devices sit beside the name (where the work ran); the second row is the tool mix.
-    const devicesHtml = (ws) => {
-      if (!showDevices) return '';
-      const names = ws.devices || [];
-      const shown = names.slice(0, 2).map((name) => `<span class="dash-project-device">`
-        + `<span class="dash-session-dev-icon device-kind-icon device-kind-${escapeHtml(deviceKinds.get(name) || 'desktop')}" aria-hidden="true"></span>`
-        + `<span class="dash-project-device-name">${escapeHtml(name)}</span></span>`).join('');
-      return shown + (names.length > 2 ? `<span class="dash-project-device">+${names.length - 2}</span>` : '');
-    };
-    const nextSig = JSON.stringify(['workspaces', state.locale, showDevices, visibleWs.map((w) => [w.key, w.activeSessionCount > 0])]);
+    const nextSig = JSON.stringify(['workspaces', state.locale, visibleWs.map((w) => w.key)]);
     if (nextSig === lastWorkStructureSig) {
       const rowMap = new Map();
       els.workPanel.querySelectorAll('.dash-project-row').forEach((r) => rowMap.set(r.dataset.wsKey, r));
       visibleWs.forEach((ws) => {
         const row = rowMap.get(ws.key);
         if (!row) return;
-        const devsHtml = devicesHtml(ws);
-        const devicesEl = row.querySelector('.dash-project-devices');
-        const marksEl = row.querySelector('.dash-project-marks');
-        const chipEl = row.querySelector('.dash-live-chip');
         const fillEl = row.querySelector('.dash-project-bar-fill');
         const tokEl = row.querySelector('.dash-row-tokens');
         const costEl = row.querySelector('.dash-row-cost');
-        if (devicesEl && devicesEl.dataset.devices !== devsHtml) {
-          devicesEl.dataset.devices = devsHtml;
-          devicesEl.innerHTML = devsHtml;
-        }
-        if (marksEl) setClientMarks(marksEl, ws.clientMarks, { shares: true });
-        if (chipEl && ws.activeSessionCount > 0) chipEl.textContent = t('dashboard.fleet.activeAgents', { count: ws.activeSessionCount });
         if (fillEl) {
           const w = ws.relWidth.toFixed(4);
           fillEl.setAttribute('data-w', w);
           fillEl.style.setProperty('--bar-scale', w);
-          if (fillEl.getAttribute('data-bg') !== ws.barBackground) {
-            fillEl.setAttribute('data-bg', ws.barBackground);
-            fillEl.style.background = ws.barBackground;
+          if (fillEl.getAttribute('data-bg') !== ws.color) {
+            fillEl.setAttribute('data-bg', ws.color);
+            fillEl.style.background = ws.color;
           }
         }
         if (tokEl) tokEl.textContent = formatCompact(ws.tokens);
@@ -2393,28 +2333,22 @@ function renderWorkPanel(overview) {
     lastWorkStructureSig = nextSig;
 
     withPreservedFocus(els.workPanel, '.dash-project-row[data-ws-key]', (r) => r.dataset.wsKey || '', () => {
-      els.workPanel.innerHTML = visibleWs.map((ws) => {
-        const devsHtml = devicesHtml(ws);
-        const marksHtml = clientMarksHtml(ws.clientMarks, { shares: true });
-        const liveChip = ws.activeSessionCount > 0
-          ? `<span class="dash-live-chip">${escapeHtml(t('dashboard.fleet.activeAgents', { count: ws.activeSessionCount }))}</span>`
-          : '';
-        // Left column: name, devices and status, then the tool mix. Right column: tokens, then cost.
-        return `<div class="dash-project-row" data-ws-key="${escapeHtml(ws.key)}" tabindex="0" role="button">`
+      els.workPanel.innerHTML = visibleWs.map((ws) => (
+        // Pure numeric project ranking: project name, tokens, and cost only.
+        `<div class="dash-project-row" data-ws-key="${escapeHtml(ws.key)}">`
           + `<div class="dash-project-body">`
           + `<div class="dash-project-line">`
-          + `<div class="dash-project-title"><span class="dash-session-title-text">${escapeHtml(ws.name)}</span>`
-          + `<span class="dash-project-devices" data-devices="${escapeHtml(devsHtml)}">${devsHtml}</span>${liveChip}</div>`
+          + `<div class="dash-project-title"><span class="dash-session-title-text">${escapeHtml(ws.name)}</span></div>`
           + `<span class="dash-row-tokens">${escapeHtml(formatCompact(ws.tokens))}</span>`
           + `</div>`
           + `<div class="dash-project-line">`
-          + `<div class="dash-project-sub"><span class="dash-project-marks" data-marks="${escapeHtml(marksHtml)}">${marksHtml}</span></div>`
+          + `<div class="dash-project-sub"></div>`
           + `<span class="dash-row-cost">${escapeHtml(formatCost(ws.cost, ws.unpricedTokens))}</span>`
           + `</div>`
-          + `<div class="dash-project-bar"><div class="dash-project-bar-fill" data-w="${ws.relWidth.toFixed(4)}" data-bg="${escapeHtml(ws.barBackground)}"></div></div>`
+          + `<div class="dash-project-bar"><div class="dash-project-bar-fill" data-w="${ws.relWidth.toFixed(4)}" data-bg="${escapeHtml(ws.color)}"></div></div>`
           + `</div>`
-          + `</div>`;
-      }).join('');
+          + `</div>`
+      )).join('');
       applySwatchColors(els.workPanel);
     });
     animateListSnapshot(els.workPanel, '.dash-project-row', (r) => r.dataset.wsKey, '.dash-project-bar-fill', snapshot);
@@ -2442,36 +2376,11 @@ function renderWorkPanel(overview) {
       const row = rowMap.get(s.key);
       if (!row) return;
       row.className = `dash-session-row state-${s.activityState}`;
-      const lead = row.querySelector('.dash-session-lead');
-      const stateNode = lead?.querySelector('.home-session-state');
-      // Every state shares one markup, so only the attribute changes: keeping the
-      // node lets the ring close, fold or unfold instead of popping to the new state.
-      if (stateNode && stateNode.dataset.state !== s.activityState) stateNode.dataset.state = s.activityState;
       const titleEl = row.querySelector('.dash-session-title-text');
-      if (titleEl) titleEl.textContent = s.title;
+      if (titleEl) titleEl.textContent = s.modelLabel || s.latestModel || s.clientLabel || '—';
       const subEl = row.querySelector('.dash-session-sub');
-      const prevContextFill = subEl?.querySelector('.home-session-context-fill');
-      const groupBadge = sessionGroupBadgeLabel(s);
-      const badgeEl = subEl?.querySelector?.('.dash-session-badge:not(.is-warm)') || null;
-      const { joinedMeta, subExtrasHtml } = sessionRowParts(s, overview);
-      if (subEl && s.context && prevContextFill && Boolean(groupBadge) === Boolean(badgeEl)) {
-        const metaSpan = subEl.querySelector('.dash-session-meta-text');
-        if (metaSpan) metaSpan.innerHTML = joinedMeta;
-        if (badgeEl) badgeEl.textContent = groupBadge;
-        const scale = Math.max(0, Math.min(1, Number(s.context.displayPercent || 0) / 100)).toFixed(3);
-        const ctxWrap = subEl.querySelector('.home-session-context');
-        if (ctxWrap) {
-          if (s.context.tone) ctxWrap.setAttribute('data-tone', s.context.tone);
-          else ctxWrap.removeAttribute('data-tone');
-        }
-        prevContextFill.setAttribute('data-w', scale);
-        prevContextFill.style.setProperty('--bar-scale', scale);
-        const ctxVal = subEl.querySelector('.home-session-context-value');
-        if (ctxVal) ctxVal.textContent = `${s.context.displayPercent}%`;
-      } else if (subEl) {
-        subEl.innerHTML = `<span class="dash-session-meta-text">${joinedMeta}</span>${subExtrasHtml}`;
-        applySwatchColors(subEl);
-      }
+      const { joinedMeta } = sessionRowParts(s);
+      if (subEl) subEl.innerHTML = `<span class="dash-session-meta-text">${joinedMeta}</span>`;
       const tokEl = row.querySelector('.dash-row-tokens');
       const costEl = row.querySelector('.dash-row-cost');
       if (tokEl) tokEl.textContent = formatCompact(s.totalTokens);
@@ -3109,7 +3018,8 @@ function setHeatmapMarkup(markup) {
 }
 
 function renderActivity(overview, cardRateSamples) {
-  const isFlow = state.stageView === 'flow';
+  if (els.activityCol) {
+    const isFlow = state.stageView === 'flow';
   const flowRevealed = isFlow && (lastRenderedTab === 'trends' || Boolean(els.topology?.classList.contains('hidden')));
   els.activityCol?.setAttribute('data-stage', state.stageView);
   els.topology?.classList.toggle('hidden', !isFlow);
@@ -3306,6 +3216,7 @@ function renderActivity(overview, cardRateSamples) {
       renderHeatLegend(show2dExtras);
       animateHeatmapEntry();
     }
+  }
   }
 
   const summary = overview?.scopedHistory?.summary || {};
@@ -3514,42 +3425,8 @@ function reconcileSyncedSessionOwnership(displayedSession, authoritativeSession,
   };
 }
 
-function loadSessionDrawerDetail(s, token, baseGrid) {
-  if (typeof window.tokenMonitor?.getSessionDetail !== 'function') return;
-  // A carried row keeps its previous ownership period, but its usage is for Today.
-  const periodKey = s.resumedFromPriorPeriod ? 'today' : s.sourcePeriodKey || state.periodKey;
-  const owner = String(s.sourceDevice?.deviceId || state.stats?.localDeviceId || state.settings?.deviceId || '');
-  const deviceWindows = state.stats?.syncedFixedPeriodDeviceWindows?.[periodKey];
-  const nativeWindow = deviceWindows ? (Object.hasOwn(deviceWindows, owner) ? deviceWindows[owner] : null)
-    : state.stats?.nativeRangeWindows?.[periodKey];
-  const fixedRange = fixedPeriodRangesApi?.isDerived?.(periodKey)
-    ? (nativeWindow?.start && nativeWindow?.end
-      ? nativeWindow
-      : fixedPeriodRangesApi.rangeForSelection?.(periodKey, { locale: state.settings?.locale || state.locale }))
-    : null;
-  const detailPeriod = fixedRange?.start && fixedRange?.end
-    ? `range:${fixedRange.start}:${fixedRange.end}`
-    : (periodKey === 'allTime' ? 'total' : periodKey);
-  void window.tokenMonitor.getSessionDetail({
-    client: s.client,
-    sessionId: s.sessionId,
-    period: detailPeriod,
-    sessionCost: s.costUsd,
-    snapshotSource: state.stats?.snapshot?.source
-  }).then((detail) => {
-    if (token !== drawerRequestToken || !detail || detail.found !== true) return;
-    const anatomy = modelApi?.computeSessionDetailAnatomy?.(detail) || modelApi?.computeTokenAnatomy?.(detail);
-    const segsHtml = (anatomy?.segments || []).map((seg) =>
-      `<div class="dash-bd-row"><span class="dash-bd-name"><span class="dash-bd-name-text">${escapeHtml(t(seg.labelKey))}</span></span><div class="dash-bd-bar-bg"><div class="dash-bd-bar-fill" data-w="${seg.share.toFixed(4)}" data-c="#73bdf5"></div></div><span class="dash-bd-val">${escapeHtml(formatCompact(seg.tokens))}</span><span class="dash-bd-pct">${(seg.share * 100).toFixed(0)}%</span></div>`
-    ).join('');
-    const currentBaseGrid = typeof state.drawer?.detailBaseGrid === 'string'
-      ? state.drawer.detailBaseGrid
-      : baseGrid;
-    els.drawerBody.innerHTML = currentBaseGrid
-      + (segsHtml ? `<div><div class="dash-drawer-section-title">${escapeHtml(t('dashboard.anatomy.title'))}</div>${segsHtml}</div>` : '');
-    applySwatchColors(els.drawerBody);
-  }).catch(() => {});
-}
+// Session details are permanently decommissioned: transcripts are never read.
+function loadSessionDrawerDetail() {}
 
 // A subscription opened from a row (or the add button) hands focus back to
 // that control when its drawer closes, found again in the redrawn pane by
@@ -3564,6 +3441,8 @@ function subscriptionDrawerOpener() {
 }
 
 function openDrawer(payload) {
+  // Session and workspace detail drawers are disabled for pure numeric rankings.
+  if (payload?.kind === 'session' || payload?.kind === 'workspace') return;
   // Moving to another record inside the drawer keeps the control it came from.
   if (payload.kind === 'subscription') {
     payload = { ...payload, opener: subscriptionDrawerOpener() || (state.drawer?.kind === 'subscription' ? state.drawer.opener : null) };
@@ -3893,7 +3772,7 @@ function applyLocalSessionActivity(stats) {
     return stats;
   }
   let patch = incoming.patch;
-  if (state.settings?.sessionTitlesEnabled === false && patch?.nativeSessions && sessionTitleDisplayApi?.withoutSessionTitles) {
+  if (patch?.nativeSessions && sessionTitleDisplayApi?.withoutSessionTitles) {
     const redactedNative = Object.fromEntries(
       Object.entries(patch.nativeSessions).map(([periodName, sessions]) => [
         periodName,
@@ -3903,7 +3782,7 @@ function applyLocalSessionActivity(stats) {
     patch = { ...patch, nativeSessions: redactedNative };
   }
   const patched = sessionActivityProjectionApi.applyActivityPatch(stats, patch);
-  if (state.settings?.sessionTitlesEnabled === false && sessionTitleDisplayApi?.withoutSessionTitleStats) {
+  if (sessionTitleDisplayApi?.withoutSessionTitleStats) {
     return sessionTitleDisplayApi.withoutSessionTitleStats(patched);
   }
   return patched;
@@ -4052,7 +3931,7 @@ function attachSyncedSessionPages(stats) {
       }
       const rawPeriod = entry.period;
       if (!rawPeriod || typeof rawPeriod !== 'object') continue;
-      const attachedSessions = state.settings?.sessionTitlesEnabled === false && sessionTitleDisplayApi?.withoutSessionTitles && rawPeriod.sessions
+      const attachedSessions = sessionTitleDisplayApi?.withoutSessionTitles && rawPeriod.sessions
         ? sessionTitleDisplayApi.withoutSessionTitles(rawPeriod.sessions)
         : rawPeriod.sessions;
       const attachedPeriod = attachedSessions === rawPeriod.sessions
@@ -4101,7 +3980,7 @@ function attachSyncedSessionPages(stats) {
     }
     const period = nextStats.periods?.[periodKey];
     if (!period || typeof period !== 'object') continue;
-    const paged = state.settings?.sessionTitlesEnabled === false && sessionTitleDisplayApi?.withoutSessionTitles
+    const paged = sessionTitleDisplayApi?.withoutSessionTitles
       ? sessionTitleDisplayApi.withoutSessionTitles(entry.sessions)
       : entry.sessions;
     if (!paged || typeof paged !== 'object') continue;
@@ -4284,11 +4163,11 @@ const allTimeSessions = allTimeSessionsApi?.createAllTimeSessionsLoader
       needed: () => (state.periodKey === 'allTime' || state.drawer?.detailPeriodKey === 'allTime')
         && typeof window.tokenMonitor?.getAllTimeSessions === 'function',
       projectSessions: (sessions) => (
-        state.settings?.sessionTitlesEnabled === false && sessionTitleDisplayApi?.withoutSessionTitles
+        sessionTitleDisplayApi?.withoutSessionTitles
           ? sessionTitleDisplayApi.withoutSessionTitles(sessions)
           : sessions
       ),
-      projectionKey: () => state.settings?.sessionTitlesEnabled !== false,
+      projectionKey: () => false,
       onLoaded: () => {
         if (!state.stats) return;
         const attached = allTimeSessions.attach(latestBaseStats || state.stats);
@@ -4544,10 +4423,12 @@ function renderNow() {
   const hasHistory = (state.history?.daily || []).length > 0 || (state.history?.monthly || []).length > 0;
   const accountingStatus = overview?.hero.accountingStatus;
   const hasStats = accountingStatus === 'ready' || accountingStatus === 'partial';
-  els.empty.classList.toggle('hidden', hasHistory || hasStats || state.tab === 'subscriptions' || state.tab === 'trends');
+  if (state.tab === 'subscriptions') state.tab = 'activity';
+  if (state.workMode === 'devices') state.workMode = 'sessions';
+  els.empty.classList.toggle('hidden', hasHistory || hasStats || state.tab === 'trends');
   els.trendsPane.classList.toggle('hidden', state.tab !== 'trends');
   els.activityPane.classList.toggle('hidden', state.tab !== 'activity');
-  els.subscriptionsPane?.classList.toggle('hidden', state.tab !== 'subscriptions');
+  els.subscriptionsPane?.classList.toggle('hidden', true);
   if (els.periodSelect) {
     const periodOff = state.tab === 'subscriptions';
     els.periodSelect.classList.toggle('is-off', periodOff);
@@ -4595,13 +4476,9 @@ function renderNow() {
     b.setAttribute('aria-pressed', String(active));
   });
 
-  if (state.tab === 'subscriptions') {
+  if (state.tab === 'trends') {
     heatmapMotionGeneration += 1;
-    els.heatmap.classList.remove('is-motion-pending');
-    getDashboardSubscriptions()?.render(els.subscriptionsPane, { entry: lastRenderedTab !== state.tab });
-  } else if (state.tab === 'trends') {
-    heatmapMotionGeneration += 1;
-    els.heatmap.classList.remove('is-motion-pending');
+    els.heatmap?.classList.remove('is-motion-pending');
     const history = trendHistory();
     const selection = state.trendSelection[state.stackBy];
     renderTrendFilter(history);
@@ -4620,11 +4497,9 @@ function renderNow() {
   syncAllSegIndicators({ animate: !prefersReducedMotion() });
   if (lastRenderedTab !== state.tab) {
     lastRenderedTab = state.tab;
-    const targets = state.tab === 'subscriptions'
-      ? (els.subscriptionsPane?.querySelectorAll('.dash-subs-top > *, .dash-subs-catalog') || [])
-      : state.tab === 'trends'
-        ? els.trendsPane.querySelectorAll('.dash-trends-open, .dash-ledger-open')
-        : els.activityPane.querySelectorAll('.dash-hero-band, .dash-visual-band, .dash-cards, .dash-lower-band');
+    const targets = state.tab === 'trends'
+      ? els.trendsPane.querySelectorAll('.dash-trends-open, .dash-ledger-open')
+      : els.activityPane.querySelectorAll('.dash-hero-band, .dash-visual-band, .dash-cards, .dash-lower-band');
     animateSectionReveal(targets);
   }
 
@@ -4892,7 +4767,7 @@ function hideHeatmapHover() {
     g.setAttribute('cx', '-200');
     g.setAttribute('cy', '-200');
   }
-  els.heatmap.querySelectorAll('[data-active="true"]').forEach((c) => c.removeAttribute('data-active'));
+  els.heatmap?.querySelectorAll('[data-active="true"]').forEach((c) => c.removeAttribute('data-active'));
   if (activeHover?.kind === 'heat') hideTooltip();
 }
 
@@ -5703,8 +5578,9 @@ dashboardSettings.quotaOrderList?.addEventListener('keydown', event => {
   void saveDashboardQuotaOrder(order);
 });
 
-const dashboardSelectControls = [dashboardSettings.ribbonMode, dashboardSettings.flowMode, dashboardSettings.backdrop, dashboardSettings.windowBehavior].map(select =>
-  window.TokenMonitorSelectControl?.enhance(select, { align: 'end' }));
+const dashboardSelectControls = [dashboardSettings.ribbonMode, dashboardSettings.backdrop, dashboardSettings.windowBehavior]
+  .filter(Boolean)
+  .map(select => window.TokenMonitorSelectControl?.enhance(select, { align: 'end' }));
 // The drawer builds its forms on demand, so its selects follow the main
 // window's auto-enhancement rather than a fixed list.
 if (els.drawerBody && window.TokenMonitorAppSelects) {
@@ -5922,8 +5798,7 @@ els.topology?.addEventListener('click', (ev) => {
   if (kind === 'endpoint') {
     const ep = graph.endpoints.find((item) => item.id === id);
     if (!ep?.raw) return;
-    if (graph.mode === 'sessions') openDrawer({ kind: 'session', session: ep.raw });
-    else openDrawer({ kind: 'model', item: ep.raw });
+    if (graph.mode !== 'sessions') openDrawer({ kind: 'model', item: ep.raw });
   }
 });
 els.topology?.addEventListener('keydown', handleKeyboardClick);
@@ -5952,17 +5827,6 @@ els.workPanel?.addEventListener('click', (ev) => {
     }
     openDrawer({ kind: 'machine', machine });
     return;
-  }
-  const wsRow = ev.target.closest('.dash-project-row[data-ws-key]');
-  if (wsRow) {
-    const ws = (state.overview.workspaces || []).find((w) => w.key === wsRow.dataset.wsKey);
-    if (ws) openDrawer({ kind: 'workspace', workspace: ws });
-    return;
-  }
-  const sessRow = ev.target.closest('.dash-session-row[data-session-key]');
-  if (sessRow) {
-    const session = (state.overview.sessions || []).find((s) => s.key === sessRow.dataset.sessionKey);
-    if (session) openDrawer({ kind: 'session', session });
   }
 });
 els.workPanel?.addEventListener('keydown', handleKeyboardClick);
@@ -6046,65 +5910,67 @@ els.chart.addEventListener('mousemove', (ev) => {
 });
 els.chart.addEventListener('mouseleave', hideTooltip);
 
-els.heatmap.addEventListener('pointermove', (ev) => {
-  const svg = els.heatmap.querySelector('svg.dash-heatmap');
-  if (svg && !svg.classList.contains('dash-heatmap--iso')) {
-    const rect = svg.getBoundingClientRect();
-    const view = svg.viewBox?.baseVal;
-    if (rect.width > 0 && view && view.width > 0) {
-      const vx = view.x + (ev.clientX - rect.left) * view.width / rect.width;
-      const vy = view.y + (ev.clientY - rect.top) * view.height / rect.height;
-      moveHeatmapSpotlight(vx, vy);
+if (els.heatmap) {
+  els.heatmap.addEventListener('pointermove', (ev) => {
+    const svg = els.heatmap.querySelector('svg.dash-heatmap');
+    if (svg && !svg.classList.contains('dash-heatmap--iso')) {
+      const rect = svg.getBoundingClientRect();
+      const view = svg.viewBox?.baseVal;
+      if (rect.width > 0 && view && view.width > 0) {
+        const vx = view.x + (ev.clientX - rect.left) * view.width / rect.width;
+        const vy = view.y + (ev.clientY - rect.top) * view.height / rect.height;
+        moveHeatmapSpotlight(vx, vy);
+      }
     }
-  }
-  const hit = ev.target.closest('.heat[data-d], .iso-col[data-d]');
-  const rawDate = hit?.getAttribute('data-d');
-  const date = /^\d{4}-\d{2}-\d{2}$/.test(String(rawDate || '')) ? rawDate : null;
-  if (!hit || !date) {
-    els.heatmap.querySelectorAll('[data-active="true"]').forEach((c) => c.removeAttribute('data-active'));
-    if (activeHover?.kind === 'heat') hideTooltip();
-    return;
-  }
-  if (activeHover?.kind !== 'heat' || activeHover.date !== date) {
-    els.heatmap.querySelectorAll('[data-active="true"]').forEach((c) => c.removeAttribute('data-active'));
-    hit.setAttribute('data-active', 'true');
-  }
-  activeHover = { kind: 'heat', date };
-  const anchor = hit.querySelector('.iso-face-top') || hit;
-  showHeatTooltip(date, state.dayMap && state.dayMap.get(date), anchor);
-});
-els.heatmap.addEventListener('pointerleave', hideHeatmapHover);
-function openHeatmapDay(hit, keyboard = false) {
-  const rawDate = hit?.getAttribute('data-d');
-  const date = /^\d{4}-\d{2}-\d{2}$/.test(String(rawDate || '')) ? rawDate : null;
-  if (!date) return;
-  const day = (state.overview?.dailyLedger || []).find((d) => d.date === date);
-  if (day) openDrawer({ kind: 'day', day, returnHeatmapDate: keyboard ? date : null });
-}
+    const hit = ev.target.closest('.heat[data-d], .iso-col[data-d]');
+    const rawDate = hit?.getAttribute('data-d');
+    const date = /^\d{4}-\d{2}-\d{2}$/.test(String(rawDate || '')) ? rawDate : null;
+    if (!hit || !date) {
+      els.heatmap.querySelectorAll('[data-active="true"]').forEach((c) => c.removeAttribute('data-active'));
+      if (activeHover?.kind === 'heat') hideTooltip();
+      return;
+    }
+    if (activeHover?.kind !== 'heat' || activeHover.date !== date) {
+      els.heatmap.querySelectorAll('[data-active="true"]').forEach((c) => c.removeAttribute('data-active'));
+      hit.setAttribute('data-active', 'true');
+    }
+    activeHover = { kind: 'heat', date };
+    const anchor = hit.querySelector('.iso-face-top') || hit;
+    showHeatTooltip(date, state.dayMap && state.dayMap.get(date), anchor);
+  });
+  els.heatmap.addEventListener('pointerleave', hideHeatmapHover);
+  const openHeatmapDay = (hit, keyboard = false) => {
+    const rawDate = hit?.getAttribute('data-d');
+    const date = /^\d{4}-\d{2}-\d{2}$/.test(String(rawDate || '')) ? rawDate : null;
+    if (!date) return;
+    const day = (state.overview?.dailyLedger || []).find((d) => d.date === date);
+    if (day) openDrawer({ kind: 'day', day, returnHeatmapDate: keyboard ? date : null });
+  };
 
-els.heatmap.addEventListener('click', (ev) => openHeatmapDay(ev.target.closest('.heat[data-d], .iso-col[data-d]')));
-els.heatmap.addEventListener('keydown', (ev) => {
-  const selector = `${HEATMAP_DAY_SELECTOR}[tabindex]`;
-  const hit = ev.target.closest(selector);
-  if (!hit || ev.altKey || ev.ctrlKey || ev.metaKey || ev.shiftKey) return;
-  if (ev.key === 'Enter' || ev.key === ' ') {
+  els.heatmap.addEventListener('click', (ev) => openHeatmapDay(ev.target.closest('.heat[data-d], .iso-col[data-d]')));
+  els.heatmap.addEventListener('keydown', (ev) => {
+    const selector = `${HEATMAP_DAY_SELECTOR}[tabindex]`;
+    const hit = ev.target.closest(selector);
+    if (!hit || ev.altKey || ev.ctrlKey || ev.metaKey || ev.shiftKey) return;
+    if (ev.key === 'Enter' || ev.key === ' ') {
+      ev.preventDefault();
+      if (!ev.repeat) openHeatmapDay(hit, true);
+      return;
+    }
+    const delta = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[ev.key];
+    if (!delta && ev.key !== 'Home' && ev.key !== 'End') return;
     ev.preventDefault();
-    if (!ev.repeat) openHeatmapDay(hit, true);
-    return;
-  }
-  const delta = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[ev.key];
-  if (!delta && ev.key !== 'Home' && ev.key !== 'End') return;
-  ev.preventDefault();
-  const cells = [...els.heatmap.querySelectorAll(selector)];
-  const last = cells.length - 1;
-  const index = ev.key === 'Home' ? 0 : ev.key === 'End' ? last
-    : Math.max(0, Math.min(last, cells.indexOf(hit) + delta));
-  const next = cells[index];
-  if (next === hit) return;
-  els.heatmap.querySelector(`${selector}[tabindex="0"]`)?.setAttribute('tabindex', '-1');
-  next.setAttribute('tabindex', '0');
-  next.focus();
-});
+    const cells = [...els.heatmap.querySelectorAll(selector)];
+    const last = cells.length - 1;
+    const index = ev.key === 'Home' ? 0 : ev.key === 'End' ? last
+      : Math.max(0, Math.min(last, cells.indexOf(hit) + delta));
+    const next = cells[index];
+    if (next === hit) return;
+    els.heatmap.querySelector(`${selector}[tabindex="0"]`)?.setAttribute('tabindex', '-1');
+    next.setAttribute('tabindex', '0');
+    next.focus();
+  });
+}
 
 els.heroRibbon?.addEventListener('pointermove', (ev) => {
   const seg = ev.target.closest('.dash-ribbon-seg');

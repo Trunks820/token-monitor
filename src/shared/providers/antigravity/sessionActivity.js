@@ -1,8 +1,6 @@
 // @ts-check
 'use strict';
 
-const { readT3Activity } = require('../../t3/sessionActivity');
-const { nativeAccountingId } = require('../../t3/sessionIdentity');
 const { activityEntries, applyActivityPatch, projectNativeActivitySessions, rememberProjection } = require('../../sessionActivityProjection');
 const { liveActivityExpiryAt } = require('../../sessionLive');
 
@@ -10,23 +8,10 @@ const CLIENT = 'antigravity';
 const RENEW_INTERVAL_MS = 10_000;
 
 /**
- * @param {Parameters<typeof activityEntries>[0]} summary
- * @param {Parameters<typeof readT3Activity>[0]} options
+ * @returns {Promise<{ readings: Map<string, any>, sessions: Record<string, any> }>}
  */
-async function readActivity(summary, options) {
-  const readings = await readT3Activity(options, CLIENT);
-  const sessions = [];
-  for (const [sessionId, liveActivity] of readings) {
-    if (liveActivity.state !== 'running' || nativeAccountingId(CLIENT, sessionId) !== sessionId) continue;
-    const key = `${CLIENT}:${sessionId}`;
-    sessions.push([key, {
-      client: CLIENT, sessionId, native: true,
-      totalTokens: 0, costUsd: 0, models: {}, tokenDataUnavailable: true,
-      lastUsedAt: summary.nativeSessions?.today?.[key]?.lastUsedAt || liveActivity.observedAt,
-      liveActivity
-    }]);
-  }
-  return { readings, sessions: Object.fromEntries(sessions) };
+async function readActivity() {
+  return { readings: new Map(), sessions: {} };
 }
 
 /**

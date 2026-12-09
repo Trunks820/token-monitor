@@ -6,7 +6,7 @@
   if (typeof module === 'object' && module.exports) module.exports = api;
   if (root) root.TokenMonitorSyncContentForm = api;
 })(typeof window !== 'undefined' ? window : null, function createSyncContentFormApi(helpApi) {
-  const KINDS = ['sessionTitles', 'modelAliases', 'customPricing'];
+  const KINDS = ['modelAliases', 'customPricing'];
   const SETTINGS_KINDS = { modelAliases: 'modelAliases', modelAliasGrouping: 'modelAliases', customModelPricing: 'customPricing' };
 
   function snapshotBase(status) {
@@ -69,25 +69,24 @@
       el('Automatic').hidden = !shared;
       el('Options').hidden = !shared;
       el('LocalNote').hidden = shared;
-      el('HostRow').hidden = mode !== 'host';
-      el('HostPermission').checked = settings?.hubSyncSessionTitles === true;
-      el('HostPermission').disabled = busy;
+      el('HostRow').hidden = true;
+      el('HostPermission').checked = false;
+      el('HostPermission').disabled = true;
       for (const kind of KINDS) {
         inputs[kind].checked = status?.enabled?.[kind] === true;
-        inputs[kind].disabled = busy || !status?.identity || (!inputs[kind].checked && (!available()
-          || (kind === 'sessionTitles' && (!status.serverTitlesEnabled || status.currentTitleCleanupPending))));
+        inputs[kind].disabled = busy || !status?.identity || (!inputs[kind].checked && !available());
       }
       // The count reflects saved selections, including while the Hub is offline.
       const enabledCount = shared && status ? KINDS.filter(kind => status.enabled?.[kind] === true).length : null;
       el('Summary').hidden = enabledCount === null;
       el('Summary').textContent = enabledCount === null ? '' : text('enabledCount', { count: enabledCount, total: KINDS.length });
-      el('TitleUnavailable').hidden = !shared || !status || status.serverTitlesEnabled || !status.supported;
-      el('TitleNote').hidden = !el('TitleUnavailable').hidden;
-      el('TitleHelp').hidden = el('TitleUnavailable').hidden;
-      if (el('TitleUnavailable').hidden) closeHelp();
+      el('TitleUnavailable').hidden = true;
+      el('TitleNote').hidden = true;
+      el('TitleHelp').hidden = true;
+      closeHelp();
       const cleanupPending = status?.currentTitleCleanupPending;
       el('Cleanup').hidden = !cleanupPending;
-      inputs.sessionTitles.setAttribute('aria-describedby', 'syncContentStatus syncContentTitleUnavailable'
+      el('sessionTitles')?.setAttribute('aria-describedby', 'syncContentStatus syncContentTitleUnavailable'
         + (cleanupPending ? ' syncContentCleanup' : ''));
       el('CleanupRetry').disabled = busy || !available();
       const noticeMessage = message === 'cleanup_pending' && !cleanupPending ? '' : message;

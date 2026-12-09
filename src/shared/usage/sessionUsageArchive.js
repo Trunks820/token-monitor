@@ -3,7 +3,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { isDeepStrictEqual } = require('node:util');
-const { PERIODS, mergePeriods, normalizeClientName, normalizePeriod } = require('../usage');
+const { PERIODS, mergePeriods, normalizeClientName, normalizePeriod, stripSessionTextFromPeriod } = require('../usage');
 const { isSessionReasoningEffortClient } = require('../sessionLive');
 const {
   archivedSessionInput,
@@ -108,9 +108,42 @@ function sameJson(left, right) {
   return sameJsonValue(left || null, right || null);
 }
 
+const SESSION_TEXT_KEY_SET = new Set([
+  'title', 'sessionTitle', 'session_title',
+  'name', 'preview', 'firstUserMessage', 'first_user_message',
+  'customTitle', 'custom_title', 'aiTitle', 'ai_title',
+  'topicTitle', 'topic_title'
+]);
+
+function hasSessionTextKey(session) {
+  if (!session || typeof session !== 'object') return false;
+  for (const field of SESSION_TEXT_KEY_SET) {
+    if (Object.hasOwn(session, field)) return true;
+  }
+  return false;
+}
+
+function stripSessionText(session) {
+  if (!hasSessionTextKey(session)) return session;
+  return stripSessionTextFromPeriod({ sessions: { s: session } }, { preserveSessionTitles: false }).sessions.s;
+}
+
+function sameSessionJson(stored, incoming) {
+  if (stored === incoming) return true;
+  if (!stored || !incoming || typeof stored !== 'object' || typeof incoming !== 'object') return false;
+  if (!hasSessionTextKey(incoming)) return sameJson(stored, incoming);
+  const keys = Object.keys(incoming).filter((key) => !SESSION_TEXT_KEY_SET.has(key));
+  if (keys.length !== Object.keys(stored).length) return false;
+  for (let i = 0; i < keys.length; i += 1) {
+    const key = keys[i];
+    if (!Object.hasOwn(stored, key) || !sameJsonValue(stored[key], incoming[key])) return false;
+  }
+  return true;
+}
+
 function normalizedSessionFrom(value, fallbackKey) {
   if (isReasonixSyntheticSession(value, fallbackKey)) return null;
-  const period = normalizePeriod({ sessions: { [fallbackKey || 'session']: value } });
+  const period = stripSessionTextFromPeriod(normalizePeriod({ sessions: { [fallbackKey || 'session']: value } }), { preserveSessionTitles: false });
   return Object.values(period.sessions)[0] || null;
 }
 
@@ -379,8 +412,8 @@ function updateSessionUsageArchive(existingArchive, deviceRecord, capturedAt = n
       // them are unchanged, so compare before copying. A session equal to the
       // stored copy would also be equal after the round-trip; one that differs
       // only in what the round-trip drops is caught by the second comparison.
-      if (sameWindow && sameJson(entry.periods[periodName], session)) continue;
-      const nextSession = cloneJson(session);
+      if (sameWindow && sameSessionJson(entry.periods[periodName], session)) continue;
+      const nextSession = stripSessionText(cloneJson(session));
       delete nextSession.liveActivity;
       delete nextSession.waitingForInput;
       if (sameWindow && sameJson(entry.periods[periodName], nextSession)) continue;
@@ -435,8 +468,8 @@ function captureSessionDays(archive, deviceRecord, captureDate, { liveKeys, sour
       if (previous && Date.parse(previous.capturedAt) > captureTime) continue;
       // Nearly every past day is unchanged, so compare before copying, as the
       // period capture does; the second comparison sees what the copy drops.
-      if (previous && sameJson(previous.session, observation)) continue;
-      const session = cloneJson(observation);
+      if (previous && sameSessionJson(previous.session, observation)) continue;
+      const session = stripSessionText(cloneJson(observation));
       delete session.liveActivity;
       delete session.waitingForInput;
       if (previous && sameJson(previous.session, session)) continue;
@@ -654,6 +687,13 @@ function applySessionUsageArchive(summary, archive, options = {}) {
     }
   }
   replayRetainedRows(retainedRows, forkParents, options.shareSessions === true);
+  for (const periodName of PERIODS) {
+    const period = periodContainer?.[periodName];
+    if (period && typeof period === 'object' && period.sessions && typeof period.sessions === 'object'
+      && Object.values(period.sessions).some(hasSessionTextKey)) {
+      period.sessions = stripSessionTextFromPeriod(period, { preserveSessionTitles: false }).sessions;
+    }
+  }
   return next;
 }
 
@@ -715,7 +755,7 @@ function replayRetainedRows(retainedRows, forkParents, shareSessions = false) {
 
 // The decorated identity of a session: titles, projects and links resolved by
 // the full scan. Raw day rows carry only the transcript's own metadata.
-const RANGE_IDENTITY_FIELDS = Object.freeze(['title', 'sessionKind', 'nativeSessionId', 't3ThreadId', 'parentSessionId', 'parentClient']);
+const RANGE_IDENTITY_FIELDS = Object.freeze(['sessionKind', 'nativeSessionId', 't3ThreadId', 'parentSessionId', 'parentClient']);
 const RANGE_PROJECT_FIELDS = Object.freeze(['projectId', 'projectLabel']);
 
 // An archived session's usage in a native range is the sum of its retained
@@ -736,7 +776,7 @@ function sessionForRange(entry, window, today, key) {
   if (!rows.length) return null;
   const usage = Object.values(mergePeriods(...rows.map((row) => ({ sessions: { [key]: row } }))).sessions)[0];
   if (!usage) return null;
-  const session = { ...usage };
+  const session = stripSessionText({ ...usage });
   const observedAt = Math.max(...captures);
   const allTime = entry.periods?.allTime;
   if (!allTime) return { session, observedAt };
@@ -749,7 +789,7 @@ function sessionForRange(entry, window, today, key) {
     if (allTime[field]) session[field] = allTime[field];
     else delete session[field];
   }
-  return { session, observedAt };
+  return { session: stripSessionText(session), observedAt };
 }
 
 // The maps addArchivedSession() adds into. A range can be the collector's own

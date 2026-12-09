@@ -204,9 +204,7 @@ function buildSyncPayload(summary, {
   omitAllTimeProjects = false,
   omitHistoryTokenComponents = false,
   omitHistoricalModelThroughput = false,
-  omitModelThroughput = false,
-  syncSessionTitles = false,
-  sessionTitleSyncGeneration
+  omitModelThroughput = false
 } = {}) {
   if (!summary || typeof summary !== 'object') return summary;
   // allTime session detail is never uploaded. Exclude it before the sanitizer
@@ -223,12 +221,9 @@ function buildSyncPayload(summary, {
     source.periods = { ...source.periods, allTime: withoutAllTimeSessions(source.periods.allTime) };
   }
   const payload = stripSessionTextFromDeviceRecord(source, {
-    preserveSessionTitles: syncSessionTitles === true
+    preserveSessionTitles: false
   });
   delete payload.sessionTitleSyncGeneration;
-  if (syncSessionTitles === true && Number.isSafeInteger(sessionTitleSyncGeneration) && sessionTitleSyncGeneration > 0) {
-    payload.sessionTitleSyncGeneration = sessionTitleSyncGeneration;
-  }
   if (!omitHistory && summary.history && typeof summary.history === 'object') {
     payload.history = historyForUpload(summary);
     if (omitHistoryTokenComponents) {
@@ -369,8 +364,8 @@ function syncPayload(summary, options = {}) {
   return serializeSyncPayload(summary, options).payload;
 }
 
-async function postSyncPayload(fetchFn, url, { headers = {}, summary, logger, syncSessionTitles = false, sessionTitleSyncGeneration, acknowledgedHistoryKey, pagedSessions = false, getAllTimeProjectsRevision } = {}) {
-  const syncOptions = { syncSessionTitles, sessionTitleSyncGeneration, pagedSessions, getAllTimeProjectsRevision };
+async function postSyncPayload(fetchFn, url, { headers = {}, summary, logger, acknowledgedHistoryKey, pagedSessions = false, getAllTimeProjectsRevision } = {}) {
+  const syncOptions = { syncSessionTitles: false, pagedSessions, getAllTimeProjectsRevision };
   if (acknowledgedHistoryKey && summary?.history !== undefined
     && historyKey(historyForUpload(summary)) === acknowledgedHistoryKey) {
     // Omit before cloning and sizing: the freed budget belongs to live detail.

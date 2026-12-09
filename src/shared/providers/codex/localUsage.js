@@ -1,6 +1,6 @@
 'use strict';
 
-const { extractUsageFromTokscale } = require('../../usage');
+const { extractUsageFromTokscale, stripSessionTextFromPeriod } = require('../../usage');
 const { localDayKey } = require('../../history');
 const { createLocalUsageStore } = require('./localUsageStore');
 
@@ -42,7 +42,7 @@ function buildLocalUsageView(rows, options = {}) {
     const entry = {
       client: 'codex', provider: 'openai', sessionId: row.threadId, model: row.model,
       ...row.usage, output: row.usage.output - row.usage.reasoning,
-      cost, ...(estimate.unpricedTokens > 0 ? { unpricedTokens: estimate.unpricedTokens } : {}), messageCount: 1, sessionTitle: row.title,
+      cost, ...(estimate.unpricedTokens > 0 ? { unpricedTokens: estimate.unpricedTokens } : {}), messageCount: 1,
       startedAt: row.observedAt, lastUsedAt: row.observedAt,
       ...(options.projectsEnabled !== false ? options.projectIdentity(row.cwd) : {})
     };
@@ -75,7 +75,7 @@ function buildLocalUsageView(rows, options = {}) {
       session.contextTokens = row.contextTokens || 0;
       session.contextWindow = row.contextWindow || 0;
     }
-    return result;
+    return stripSessionTextFromPeriod(result, { preserveSessionTitles: false });
   }
   return {
     today: period(todayStart), month: period(monthStart), allTime: period(since),

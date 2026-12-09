@@ -1,58 +1,11 @@
 'use strict';
 
-const fs = require('node:fs');
-const { isCompressedCodexTranscript, readCompressedCodexTranscript } = require('./providers/codex/transcript');
-const { resolveSessionFile } = require('./sessionFiles');
 const {
   isUserPromptRecord,
   messageIdOf,
   usageTokens,
-  buddyUsageTokens,
   userPromptText
 } = require('./providers/codebuddy/transcript');
-const codebuddyExtension = require('./providers/codebuddy/extension');
-const { readAntigravitySessionEvents } = require('./providers/antigravity/sessionDetail');
-const { readReasonixSessionEvents } = require('./providers/reasonix/sessionDetail');
-const opencodeSession = require('./providers/opencode/session');
-const { createLocalUsageStore } = require('./providers/codex/localUsageStore');
-const PI_FORMAT_CLIENTS = new Set(['pi', 'omp', 'senpi']);
-
-function* readTranscriptLines(filePath, transcriptFs = fs) {
-  const decoded = isCompressedCodexTranscript(filePath) ? readCompressedCodexTranscript(filePath, { fs: transcriptFs }) : null;
-  const fd = decoded ? undefined : transcriptFs.openSync(filePath, 'r');
-  let position = 0;
-  let parts = [];
-  let lineBytes = 0;
-  try {
-    for (;;) {
-      const buffer = Buffer.allocUnsafe(64 * 1024);
-      const bytesRead = decoded ? decoded.copy(buffer, 0, position, position + buffer.length)
-        : transcriptFs.readSync(fd, buffer, 0, buffer.length, null);
-      position += bytesRead;
-      if (bytesRead === 0) break;
-      const chunk = buffer.subarray(0, bytesRead);
-      let start = 0;
-      while (start < chunk.length) {
-        const newline = chunk.indexOf(10, start);
-        const end = newline === -1 ? chunk.length : newline;
-        lineBytes += end - start;
-        // Bound each record before decoding; never silently drop oversized usage.
-        if (lineBytes > 16 * 1024 * 1024) {
-          throw Object.assign(new Error('Session detail record exceeds 16 MiB'), { code: 'SESSION_DETAIL_LINE_TOO_LARGE' });
-        }
-        parts.push(chunk.subarray(start, end));
-        if (newline === -1) break;
-        yield Buffer.concat(parts, lineBytes).toString('utf8');
-        parts = [];
-        lineBytes = 0;
-        start = newline + 1;
-      }
-    }
-    if (lineBytes) yield Buffer.concat(parts, lineBytes).toString('utf8');
-  } finally {
-    if (fd !== undefined) transcriptFs.closeSync(fd);
-  }
-}
 
 function num(value) {
   const n = Number(value);
@@ -591,180 +544,21 @@ function totalsOf(exchanges, sessionCost) {
 
 // OpenCode reports a real cost per assistant message, so exchanges use the true per-turn
 // cost (summed) rather than the proportional split Claude/Codex need.
-function sumRealCost(exchanges) {
-  for (const ex of exchanges) {
-    let cost = 0;
-    for (const t of ex.turns) cost += num(t.costEstimate);
-    ex.costEstimate = cost;
-  }
-  return exchanges;
+function readCodebuddyExtensionSessionDetail({ sessionId = '', period = 'total' } = {}) {
+  return readSessionDetail({ client: 'codebuddy', sessionId, period });
 }
 
-function readOpenCodeSessionDetail({ sessionId, period = 'total', deps = {} }) {
-  const { found, events, sessionCost } = opencodeSession.readSessionEvents(sessionId, deps);
-  if (!found) return { found: false, client: 'opencode', sessionId, period, exchanges: [], totals: totalsOf([], sessionCost) };
-  const now = new Date((deps.now || Date.now)());
-  const grouped = sumRealCost(filterExchangesByPeriod(groupEvents(events), period, now));
-  const filteredCost = grouped.reduce((acc, ex) => acc + num(ex.costEstimate), 0);
-  return { found: true, client: 'opencode', sessionId, period, exchanges: grouped, totals: totalsOf(grouped, filteredCost) };
-}
-
-function readReasonixSessionDetail({ sessionId, reasonixSessionRef, period = 'total', home, deps = {} }) {
-  const result = readReasonixSessionEvents({
-    sessionId,
-    sessionRef: reasonixSessionRef,
-    home,
-    env: deps.env || process.env,
-    platform: deps.platform || process.platform,
-    cwdDir: deps.cwdDir || process.cwd(),
-    fsModule: deps.fsModule,
-    pathModule: deps.pathModule
-  });
-  if (!result.found) return { found: false, client: 'reasonix', sessionId, period, exchanges: [], totals: totalsOf([], 0) };
-
-  const now = new Date(deps.now || Date.now());
-  const grouped = filterExchangesByPeriod(groupEvents(result.events), period, now);
-  // Reasonix's reported session cost belongs to the native-session sidecar.
-  // It is intentionally not promoted to the generic Session Detail cost.
-  const tokenDataAvailable = grouped.every((exchange) => exchange.tokensAvailable !== false);
+function readSessionDetail({ client = '', sessionId = '', period = 'total' } = {}) {
+  // Session details are permanently disabled: conversation prompts, replies,
+  // and transcript contents are never read from local files or databases.
   return {
-    found: true,
-    client: 'reasonix',
+    found: false,
+    disabled: true,
+    client,
     sessionId,
     period,
-    exchanges: grouped,
-    totals: totalsOf(grouped, 0),
-    tokensAvailable: tokenDataAvailable,
-    tokenDataUnavailable: !tokenDataAvailable
-  };
-}
-
-// CodeBuddy conversations from the VS Code extension live in the extension's
-// own store, not in a transcript file, so the generic file path below answers
-// nothing for them. One reported trace id is one request: its user messages
-// are the exchange's prompts and the request's own usage is its single turn —
-// the client counts the same way (one usage-bearing request, one message).
-function readCodebuddyExtensionSessionDetail({ sessionId, period, sessionCost, home, env, deps = {} }) {
-  const session = codebuddyExtension.findExtensionSession(sessionId, {
-    homeDir: home,
-    env,
-    platform: deps.platform,
-    fs: deps.fs,
-    dataRoots: deps.codebuddyExtensionDataRoots
-  });
-  if (!session) {
-    return { found: false, client: 'codebuddy', sessionId, period, exchanges: [], totals: totalsOf([], sessionCost) };
-  }
-
-  const events = [];
-  for (const entry of session.entries) {
-    if (entry.role !== 'user') continue;
-    // The client keeps the prompt the user actually saw beside the
-    // context-wrapped payload; the fallback is that payload's own text.
-    const prompt = cleanPromptText(entry.displayText || entry.text);
-    if (!prompt) continue;
-    events.push({ kind: 'prompt', timestamp: codebuddyTimestamp(entry.createdAt), text: prompt });
-  }
-  const tokens = buddyUsageTokens(session.usage);
-  const timestamp = codebuddyTimestamp(session.startedAt)
-    || session.entries.reduce((latest, entry) => {
-      const candidate = codebuddyTimestamp(entry.createdAt);
-      return candidate > latest ? candidate : latest;
-    }, '');
-  events.push({
-    kind: 'turn',
-    timestamp,
-    tokens: tokens || emptyTokens(),
-    tokensAvailable: Boolean(tokens),
-    tools: []
-  });
-
-  const now = new Date((deps.now || Date.now)());
-  const grouped = filterExchangesByPeriod(groupEvents(events), period, now);
-  distributeCost(grouped, sessionCost);
-  return { found: true, client: 'codebuddy', sessionId, period, exchanges: grouped, totals: totalsOf(grouped, sessionCost) };
-}
-
-function readSessionDetail({ client, sessionId, reasonixSessionRef, period = 'total', sessionCost = 0, home, env, useEnvRoots, customScanPaths, deps = {} }) {
-  if (client === 'opencode') return readOpenCodeSessionDetail({ sessionId, period, deps });
-  if (client === 'reasonix') return readReasonixSessionDetail({ sessionId, reasonixSessionRef, period, home, deps });
-  if (client === 'antigravity') {
-    const { found, events, error } = readAntigravitySessionEvents({ sessionId, home, env, useEnvRoots, customScanPaths });
-    const now = new Date((deps.now || Date.now)());
-    const exchanges = filterExchangesByPeriod(groupEvents(events), period === 'allTime' ? 'total' : period, now);
-    // Match the existing estimate for providers that report tokens but no actual cost.
-    distributeCost(exchanges, sessionCost);
-    return {
-      found, client, sessionId, period, exchanges,
-      totals: totalsOf(exchanges, exchanges.some(exchange => exchange.tokens.total > 0) ? sessionCost : 0),
-      tokenDataUnavailable: exchanges.length > 0 && exchanges.every(exchange => exchange.tokens.total === 0),
-      ...(error ? { error } : {})
-    };
-  }
-  const filePath = resolveSessionFile(client, sessionId, home, { env, useEnvRoots, customScanPaths, fs: deps.fs });
-  if (!filePath && client === 'codebuddy') {
-    return readCodebuddyExtensionSessionDetail({ sessionId, period, sessionCost, home, env, deps });
-  }
-  if (!filePath && client === 'codex') {
-    const store = createLocalUsageStore({ homeDir: home, env, ...(deps.codexLocalUsageOptions || {}) });
-    try {
-      const rows = store.rows().filter((row) => row.threadId === sessionId && !row.nativeBacked);
-      if (rows.length) {
-        const events = rows.map((row) => ({
-          kind: 'turn', type: 'assistant-attempt', timestamp: row.observedAt,
-          tokens: makeTokens(row.usage), tools: [], model: row.model, unpricedTokens: row.usage.total
-        }));
-        const grouped = filterExchangesByPeriod(groupEvents(events), period, new Date((deps.now || Date.now)()));
-        // A session subtotal cannot price unknown requests. The parent process
-        // may resolve catalog rates for these per-request models after the
-        // worker returns; until then every ledger request is explicitly unpriced.
-        const unpricedTokens = grouped.reduce((sum, ex) => sum + num(ex.unpricedTokens), 0);
-        return { found: true, client, sessionId, canonicalSessionId: sessionId, period,
-          usageSource: 'codex-dots-local', usageCoverage: 'observed-only',
-          exchanges: grouped, totals: { ...totalsOf(grouped, 0), unpricedTokens } };
-      }
-    } catch (_) { /* A damaged supplemental ledger must not break native details. */ }
-    finally { store.close(); }
-  }
-  if (!filePath) return { found: false, client, sessionId, period, exchanges: [], totals: totalsOf([], sessionCost) };
-  let parsed;
-  let events;
-  try {
-    const lines = readTranscriptLines(filePath, deps.fs || fs);
-    // The filename is a lookup key, not necessarily Codex's conversation identity.
-    parsed = client === 'codex' ? parseCodexTranscriptData(lines) : null;
-    // WorkBuddy writes the same transcript family as CodeBuddy Code.
-    events = parsed ? parsed.events
-      : (client === 'codebuddy' || client === 'workbuddy')
-        ? parseCodebuddyTranscriptLines(lines)
-      : PI_FORMAT_CLIENTS.has(client)
-        ? parsePiTranscriptLines(lines)
-        : parseClaudeTranscriptLines(lines);
-  } catch (error) {
-    if (error.code === 'ENOENT') return { found: false, client, sessionId, period, exchanges: [], totals: totalsOf([], sessionCost) };
-    return {
-      found: false, client, sessionId, period, exchanges: [], totals: totalsOf([], sessionCost),
-      error: error.code === 'SESSION_DETAIL_LINE_TOO_LARGE' ? 'line-too-large' : 'read-failed'
-    };
-  }
-  const now = new Date((deps.now || Date.now)());
-  const grouped = filterExchangesByPeriod(groupEvents(events), period, now);
-  // Pi and OMP price replies with `usage.cost.total`, so use the reported
-  // per-turn costs instead of splitting the session subtotal. A provider that
-  // reports no price (all zeros) falls back to that split.
-  const reportedCost = PI_FORMAT_CLIENTS.has(client)
-    ? grouped.reduce((sum, ex) => sum + ex.turns.reduce((turnSum, t) => turnSum + num(t.costEstimate), 0), 0)
-    : 0;
-  let costUsd = num(sessionCost);
-  if (reportedCost > 0) {
-    sumRealCost(grouped);
-    costUsd = reportedCost;
-  } else {
-    distributeCost(grouped, sessionCost);
-  }
-  return {
-    found: true, client, sessionId, period, exchanges: grouped, totals: totalsOf(grouped, costUsd),
-    ...(parsed ? { canonicalSessionId: parsed.canonicalSessionId } : {})
+    exchanges: [],
+    totals: totalsOf([], 0)
   };
 }
 

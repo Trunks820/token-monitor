@@ -267,29 +267,19 @@ const LIMIT_CAPABILITY_TAG_KEYS = {
 };
 const deviceAccent = '#73bdf5';
 const deviceStaleColor = '#8c97a7';
-const baseBreakdownOrder = ['tool', 'device', 'model', 'project', 'session'];
+const baseBreakdownOrder = ['tool', 'model'];
 const VIEW_DISPLAY_OPTIONS = [
   { id: 'home', labelKey: 'views.home' },
   { id: 'limits', labelKey: 'views.limits' },
   { id: 'tool', labelKey: 'views.tool' },
-  { id: 'model', labelKey: 'views.model' },
-  { id: 'project', labelKey: 'views.project' },
-  { id: 'session', labelKey: 'views.session' },
-  { id: 'device', labelKey: 'views.device' },
-  { id: 'trends', labelKey: 'views.trends' },
-  { id: 'subscriptions', labelKey: 'views.subscriptions' },
-  { id: 'status', labelKey: 'views.status' }
+  { id: 'model', labelKey: 'views.model' }
 ];
 const viewPeriodValues = new Set(fixedPeriodRangesApi.PERIOD_TAB_OPTIONS);
-const viewBreakdownValues = new Set(['home', ...baseBreakdownOrder, 'status', 'limits', 'trends', 'subscriptions']);
+const viewBreakdownValues = new Set(['home', ...baseBreakdownOrder, 'limits']);
 const HOME_MODULE_OPTIONS = [
   { id: 'limits', labelKey: 'home.limits', viewId: 'limits' },
   { id: 'tool', labelKey: 'home.tools', viewId: 'tool' },
-  { id: 'model', labelKey: 'home.models', viewId: 'model' },
-  { id: 'session', labelKey: 'home.sessions', viewId: 'session' },
-  { id: 'device', labelKey: 'home.devices', viewId: 'device' },
-  { id: 'trends', labelKey: 'home.activity', viewId: 'trends' },
-  { id: 'subscriptions', labelKey: 'home.subscriptions', viewId: 'subscriptions' }
+  { id: 'model', labelKey: 'home.models', viewId: 'model' }
 ];
 const pluginViewsApi = window.TokenMonitorPluginViews;
 const pluginPlacementsApi = window.TokenMonitorPluginPlacements;
@@ -338,7 +328,7 @@ const TOKEN_MONITOR_ISSUES_URL = `${TOKEN_MONITOR_REPOSITORY_URL}/issues/new/cho
 const TOKEN_MONITOR_WEBSITE_URL = 'https://javis-ai.com/token-monitor/';
 const TOKEN_MONITOR_WSL_SQLITE_GUIDE_URL = `${TOKEN_MONITOR_REPOSITORY_URL}/blob/main/docs/wsl-sqlite-setup.md`;
 const serviceStatusProviderPreferencesApi = window.TokenMonitorServiceStatusProviderPreferences;
-const SETTINGS_SECTION_IDS = ['general', 'main', 'window', 'appearance', 'tools', 'limits', 'subscriptions', 'sync', 'plugins'];
+const SETTINGS_SECTION_IDS = ['general', 'main', 'window', 'appearance', 'tools', 'limits', 'sync', 'plugins'];
 const REFRESH_BUTTON_FEEDBACK_MS = 700;
 const LIVE_TOKEN_RATE_ACTIVE_MS = 8000;
 const LIVE_TOKEN_RATE_CLEAR_MS = 3 * 60 * 1000;
@@ -444,6 +434,7 @@ const els = {
   subscriptionList: document.getElementById('subscriptionList'), subscriptionAddForm: document.getElementById('subscriptionAddForm'), subscriptionAddToggle: document.getElementById('subscriptionAddToggle'), subscriptionAddDetails: document.getElementById('subscriptionAddDetails'), subscriptionEditorHost: document.getElementById('subscriptionEditorHost'), subscriptionNote: document.getElementById('subscriptionNote'), subscriptionOrphanNotice: document.getElementById('subscriptionOrphanNotice'), subscriptionOrphanText: document.getElementById('subscriptionOrphanText'), subscriptionOrphanAdopt: document.getElementById('subscriptionOrphanAdopt'), subscriptionOrphanDiscard: document.getElementById('subscriptionOrphanDiscard'), subscriptionSyncError: document.getElementById('subscriptionSyncError'), subscriptionTotalRow: document.getElementById('subscriptionTotalRow'), subscriptionEndedToggle: document.getElementById('subscriptionEndedToggle'), subscriptionCloseEditor: document.getElementById('subscriptionCloseEditor'), subscriptionSheet: document.getElementById('subscriptionSheet'), subscriptionScopeTabs: document.getElementById('subscriptionScopeTabs')
 };
 Object.assign(els, {
+  openDashboardButton: document.getElementById('openDashboardButton'),
   sessionSortToggle: document.getElementById('sessionSortToggle'),
   sessionSearchToggle: document.getElementById('sessionSearchToggle'),
   sessionSearchHost: document.getElementById('sessionSearchHost'),
@@ -1047,14 +1038,8 @@ function settingsSectionSummary(section) {
     return appearanceSummary();
   }
   if (section === 'general') {
-    // What is in effect, so the collapsed row answers "is it on?" without opening.
-    const autoUpdate = appUpdatePresentationApi.automaticAppUpdateControlState({
-      preferenceEnabled: state.settings.automaticAppUpdates,
-      updateState: state.appUpdate
-    }).checked;
     const active = [
       state.appInfo?.loginItemSupported && state.settings.startAtLogin ? t('settings.startup.startAtLogin') : '',
-      autoUpdate ? t('settings.summary.autoUpdate') : '',
       String(state.settings.proxyUrl || '').trim() ? t('settings.summary.proxy') : ''
     ].filter(Boolean);
     if (active.length) return active.join(' · ');
@@ -1856,6 +1841,7 @@ function scheduleAppUpdatePopoverClose() {
   }, APP_UPDATE_CARD_CLOSE_DELAY_MS);
 }
 function renderAppUpdateNotes(s) {
+  if (!els.appUpdateNotesBody || !els.appUpdateNotes) return;
   const version = s?.latest?.version || '';
   const contentKey = appUpdateNotesContentKey(s);
   if (els.appUpdateNotesBody.dataset.contentKey !== contentKey) {
@@ -1885,6 +1871,7 @@ function renderAppUpdateNotes(s) {
   }
 }
 function renderSettingsAppUpdateRow() {
+  if (!els.appUpdateInstalled) return;
   const s = state.appUpdate;
   if (!s) {
     els.appUpdateInstalled.textContent = '—';
@@ -2953,19 +2940,9 @@ function setActiveToolDetailMode(mode) {
 }
 
 function renderProjectBreakdownFooter() {
-  const active = visibleStatsSurface() === 'main'
-    && state.breakdown === 'project'
-    && !els.breakdown.classList.contains('hidden')
-    && Boolean(els.breakdown.querySelector('.row.expanded .row-accordion-inner'));
-  els.projectBreakdownFooter.classList.toggle('hidden', !active);
+  // Projects list is a flat numeric ranking (name, tokens, cost only).
+  els.projectBreakdownFooter.classList.add('hidden');
   syncLiveTokenRateFooterState();
-  if (!active) return;
-  const mode = state.settings?.projectBreakdownMode === 'model' ? 'model' : 'tool';
-  els.projectBreakdownFooter.setAttribute('aria-label', t('views.project'));
-  els.projectBreakdownFooterTools.textContent = t('views.tool');
-  els.projectBreakdownFooterModels.textContent = t('views.model');
-  els.projectBreakdownFooterTools.setAttribute('aria-pressed', String(mode === 'tool'));
-  els.projectBreakdownFooterModels.setAttribute('aria-pressed', String(mode === 'model'));
 }
 
 // The live-session pair: a dot on the tool mark for "this is being written to
@@ -3143,19 +3120,23 @@ function updateRow(row, { name, subtitle, subtitleIdentity, subagentCountLabel, 
   // Local sessions keep their usual density; only a confirmed remote source
   // adds a separate line below the session's activity.
   const deviceEl = row.querySelector('.row-device');
-  if (kind === 'session') window.TokenMonitorDomReconcile.data(row, { sourceDevice, sessionDetailHeading });
-  const remoteDevice = sessionRowsApi.remoteSessionDevice(sourceDevice, state.settings?.deviceId);
-  setHoverMarqueeText(deviceEl, remoteDevice?.name || '');
-  deviceEl.classList.toggle('hidden', !remoteDevice);
-  if (remoteDevice) {
-    const deviceKind = deviceIconsApi.deviceIconKind(state.settings, remoteDevice);
-    const content = deviceEl.querySelector('.overflow-text-content') || deviceEl;
-    const existingIcon = content.querySelector('.device-kind-icon');
-    const icon = existingIcon || deviceIconsApi.deviceIconNode(document, deviceKind);
-    icon.className = `device-kind-icon device-kind-${deviceKind}`;
-    limitWindowsView.setDetailTooltip(icon, [{ full: `${remoteDevice.name} · ${t(`devices.kind.${deviceKind}`)}` }]);
-    if (!existingIcon) content.prepend(icon);
-    overflowText.update(deviceEl);
+  if (kind === 'session') {
+    window.TokenMonitorDomReconcile.data(row, { sourceDevice, sessionDetailHeading });
+    deviceEl.classList.add('hidden');
+  } else {
+    const remoteDevice = sessionRowsApi.remoteSessionDevice(sourceDevice, state.settings?.deviceId);
+    setHoverMarqueeText(deviceEl, remoteDevice?.name || '');
+    deviceEl.classList.toggle('hidden', !remoteDevice);
+    if (remoteDevice) {
+      const deviceKind = deviceIconsApi.deviceIconKind(state.settings, remoteDevice);
+      const content = deviceEl.querySelector('.overflow-text-content') || deviceEl;
+      const existingIcon = content.querySelector('.device-kind-icon');
+      const icon = existingIcon || deviceIconsApi.deviceIconNode(document, deviceKind);
+      icon.className = `device-kind-icon device-kind-${deviceKind}`;
+      limitWindowsView.setDetailTooltip(icon, [{ full: `${remoteDevice.name} · ${t(`devices.kind.${deviceKind}`)}` }]);
+      if (!existingIcon) content.prepend(icon);
+      overflowText.update(deviceEl);
+    }
   }
   // Move the ID into Details for named sessions. A project can label several
   // untitled sessions, so keep their IDs visible to distinguish them.
@@ -3554,7 +3535,7 @@ function breakdownGhostNodes(pending, reasonText = '') {
   const list = document.createElement('div');
   list.className = `ghost-list breakdown-ghost-list${pending ? ' is-pending' : ''}`;
   list.setAttribute('aria-hidden', 'true');
-  const lines = state.breakdown === 'session' ? 3 : state.breakdown === 'project' ? 2 : 1;
+  const lines = state.breakdown === 'session' ? 2 : 1;
   for (let index = 0; index < BREAKDOWN_GHOST_ROWS; index++) list.append(breakdownGhostRow(lines));
   return [reason, list];
 }
@@ -3943,45 +3924,17 @@ const sessionRowLabelCache = {};
 let reasonixSessionList = null;
 
 function loadReasonixSessionList() {
-  if (state.breakdown !== 'session' || !clientRowTracked('reasonix')) {
-    reasonixSessionList = null;
-    return;
-  }
-  // Reuse the list for this visit and local day across ordinary stats repaints.
-  if (state.period && fixedPeriodRangesApi.isDerived(state.period)) return;
-  const key = JSON.stringify([
-    state.settings?.sessionTitlesEnabled !== false,
-    state.settings?.modelAliases,
-    state.settings?.modelAliasGrouping,
-    state.settings?.allTimeSince,
-    fixedPeriodTodayKey()
-  ]);
-  if (state.openSession || reasonixSessionList?.key === key
-    || !window.tokenMonitor.listReasonixSessions) return;
-  const request = { key, titlesEnabled: state.settings?.sessionTitlesEnabled !== false, periods: {}, failed: false };
-  reasonixSessionList = request;
-  window.tokenMonitor.listReasonixSessions().then((periods) => {
-    if (reasonixSessionList !== request) return;
-    request.periods = periods;
-    statsRenderScheduler.request();
-  }, (error) => {
-    if (reasonixSessionList !== request) return;
-    console.log(`[reasonix-sessions] ${error?.message || error}`);
-    request.failed = true;
-    statsRenderScheduler.request();
-  });
+  reasonixSessionList = null;
 }
 
 function sessionRowsForPeriod(period) {
   const options = sessionPresentationOptions();
   if (state.breakdown === 'session') {
     options.rowLabelCache = sessionRowLabelCache;
-    if (reasonixSessionList?.titlesEnabled === (state.settings?.sessionTitlesEnabled !== false)
-      && clientRowTracked('reasonix')) options.reasonixSessions = reasonixSessionList.periods[state.period];
   }
   const rows = rawSessionRowsForPeriod(period, options);
   if (rows.length > 0) return sessionRowsApi.sessionListRows(rows, {
-    ...options, sortBy: state.sessionSort, sessionTitlesEnabled: state.settings?.sessionTitlesEnabled
+    ...options, sortBy: state.sessionSort, sessionTitlesEnabled: false
   });
   if (Number(period?.totalTokens || 0) === 0) return [];
   return modelRowsForPeriod(period);
@@ -3997,14 +3950,20 @@ function projectRowsForPeriod(period, stats = state.stats) {
     clientLabels,
     clientColors,
     stableColor,
-    shareBy: state.settings?.projectBreakdownMode,
+    shareBy: 'tool',
     modelColor,
     fallbackColors: fallbackModelColors,
     unknownClientLabel: t('projects.unknownTool'),
     unknownModelLabel: t('projects.unknownModel'),
     allowSessionModelAttribution: !projectRowsApi.projectBreakdownIncomplete(stats, state.period),
     nativeProjects: state.stats?.nativeProjects?.[state.period] || {}
-  });
+  }).map((row) => ({
+    ...row,
+    subtitle: '',
+    detail: '',
+    barBackground: row.color,
+    accordionRows: []
+  }));
 }
 
 function rowsForPeriod(period) {
@@ -5727,134 +5686,9 @@ function stopServiceStatusTicker() {
   state.serviceStatusTicker = null;
 }
 
-function applySessionDetailResult(request, options) {
-  if (state.openSession !== request) return;
-  request.renderOptions = options;
-  if (visibleStatsSurface() !== 'main') {
-    if (isRendererWindowHidden()) statsRenderScheduler.request();
-    return;
-  }
-  request.renderOptions = null;
-  request.pendingDisplayRefresh = false;
-  renderSessionDetail(options);
-}
-
-// A native range's turns are its days; other periods keep their names.
-function sessionDetailPeriod() {
-  const range = currentNativeRangeSnapshot()?.range
-    || (state.fixedPeriodSnapshot?.selection === state.period && state.fixedPeriodSnapshot.detailsAvailable && state.fixedPeriodSnapshot.devices
-      .find(device => device.deviceId === state.settings?.deviceId)?.range);
-  return range ? `range:${range.start}:${range.end}` : state.period;
-}
-
-async function openSessionDetail({ client, sessionId, sessionCost, title, sourceDevice, reasonixSessionRef, returnTo = null, titleFollowsSession = false }) {
-  // A review run is headed by model and time; a named group run (a subagent, a
-  // Grok Bot record) is headed by its session title and follows title display.
-  const fixedGroupHeading = returnTo?.kind === 'session-group' && titleFollowsSession !== true;
-  const request = { kind: 'session', client, sessionId, sessionCost, reasonixSessionRef,
-    title: state.settings?.sessionTitlesEnabled === false && !fixedGroupHeading ? '' : title,
-    sourceDevice,
-    remote: sourceDevice?.ambiguous === true || Boolean(sourceDevice?.deviceId && sourceDevice.deviceId !== state.settings?.deviceId),
-    period: state.period, detailPeriod: sessionDetailPeriod(), detail: null, returnTo, titleFollowsSession: titleFollowsSession === true };
-  state.openSession = request;
-  if (request.remote) {
-    // Transcript readers look at this machine. A matching local ID cannot
-    // establish the contents of a session attributed to another device.
-    request.detail = { found: false };
-    renderSessionDetail({ detail: request.detail });
-    return;
-  }
-  renderSessionDetail({ loading: true });
-  // Read before the request, not after: a stats push that lands while it is in
-  // flight has to stay unseen so catch-up re-reads, instead of being written
-  // off against a response that predates it.
-  const liveSignature = sessionDetailLiveSignature();
-  try {
-    const detail = await window.tokenMonitor.getSessionDetail({
-      client, sessionId, period: request.detailPeriod || request.period, sessionCost,
-      ...(reasonixSessionRef ? { reasonixSessionRef } : {})
-    });
-    if (state.openSession === request) {
-      request.detail = detail;
-      request.liveSignature = liveSignature;
-      applySessionDetailResult(request, { detail });
-      // The final push may have arrived while detail was still null. Use the
-      // existing guards now; a held/hidden page catches up on leave/visibility.
-      if (detail?.found === true && !detail.error) void refreshOpenSessionDetail();
-    }
-  } catch (_) {
-    applySessionDetailResult(request, { error: true });
-  }
-}
-
-function sessionLiveStatsEntry(request) {
-  if (!request) return null;
-  if (request.client === 'reasonix') return null;
-  const periodKey = request.period || state.period;
-  return displayedSessions(periodKey)?.[`${request.client}:${request.sessionId}`] || null;
-}
-
-function sessionLiveCost(entry) {
-  return Number(entry?.costUsd || 0);
-}
-
-// The dates a native-range detail reads move with the range (a new day), even
-// when the session's totals do not.
-function openSessionDetailPeriod(request) {
-  return request?.detailPeriod && request.period === state.period ? sessionDetailPeriod() : request?.detailPeriod;
-}
-
-function sessionDetailLiveSignature() {
-  const entry = sessionLiveStatsEntry(state.openSession);
-  if (!entry) return '';
-  const detailPeriod = openSessionDetailPeriod(state.openSession);
-  return JSON.stringify([
-    Number(entry.totalTokens) || 0,
-    Number(entry.costUsd) || 0,
-    ...(String(detailPeriod || '').startsWith('range:') ? [detailPeriod] : [])
-  ]);
-}
-
-// The Details page is a point-in-time reading of a transcript: the reader runs
-// once per click, while the session keeps accruing usage through `stats:push`
-// and the refresh timer. Without a re-read, someone who opens a session mid-run
-// watches every other surface move while this one freezes until it is reopened.
-// Re-read only when the reported usage actually changed. Keyed updates retain
-// the controls being read while the new transcript snapshot is applied.
-async function refreshOpenSessionDetail() {
-  const request = state.openSession;
-  if (request?.kind !== 'session' || request.remote || !request.detail || request.detailLiveBusy) return;
-  if (visibleStatsSurface() !== 'main') return;
-  const signature = sessionDetailLiveSignature();
-  if (!signature || signature === request.liveSignature) return;
-  const sessionCost = sessionLiveCost(sessionLiveStatsEntry(request), request.client);
-  const detailPeriod = openSessionDetailPeriod(request);
-  request.detailLiveBusy = true;
-  let readSucceeded = false;
-  try {
-    const detail = await window.tokenMonitor.getSessionDetail({
-      client: request.client, sessionId: request.sessionId, period: detailPeriod || request.period, sessionCost
-    });
-    if (state.openSession !== request) return;
-    // Readers resolve filesystem failures as payloads rather than rejecting.
-    // Keep the last good snapshot and signature so the next tick can retry.
-    if (!detail || detail.found !== true || detail.error) return;
-    request.sessionCost = sessionCost;
-    request.detailPeriod = detailPeriod;
-    request.detail = detail;
-    request.liveSignature = signature;
-    readSucceeded = true;
-    renderSessionDetail({ detail, preserveScroll: true });
-  } catch (_) {
-    // Keep the last good reading; the next stats tick tries again.
-  } finally {
-    request.detailLiveBusy = false;
-    // A successful read checks for a final push via
-    // the same visibility/signature guards; failures wait for a later retry.
-    if (readSucceeded && state.openSession === request
-      && sessionDetailLiveSignature() !== request.liveSignature) void refreshOpenSessionDetail();
-  }
-}
+// Session Details feature is permanently decommissioned: transcripts, prompts,
+// and AI replies are never read or rendered.
+async function refreshOpenSessionDetail() {}
 
 function toggleDetailSort() {
   state.detailSort = state.detailSort === 'tokens' ? 'time' : 'tokens';
@@ -6157,23 +5991,7 @@ function sessionGroupRunNode(row, max, parent) {
   updateRow(wrap, { ...member, barValue: member.barValue ?? member.value, max });
   wrap.classList.add('session-group-run');
   window.TokenMonitorDomReconcile.data(wrap, { row, title, parent, namedGroup });
-  wrap.dataset.domKind = sessionRowsApi.sessionRowDetailAvailable(row) ? 'session-link' : 'session-static';
-  if (sessionRowsApi.sessionRowDetailAvailable(row)) {
-    wrap.addEventListener('click', event => {
-      const { row, title, parent, namedGroup } = window.TokenMonitorDomReconcile.data(event.currentTarget);
-      const sessionId = String(row.key || '').replace(/^session:[^:]+:/, '');
-      openSessionDetail({
-        client: row.client,
-        sessionId,
-        sessionCost: Number(row.cost || 0),
-        title,
-        sourceDevice: row.sourceDevice,
-        returnTo: parent,
-        titleFollowsSession: namedGroup
-      });
-    });
-    wrap.addEventListener('keydown', sessionRowsApi.handleBreakdownRowKeydown);
-  }
+  wrap.dataset.domKind = 'session-static';
   return wrap;
 }
 
@@ -7168,8 +6986,8 @@ function fixedPeriodMessageKey(snapshot, breakdown = '') {
 }
 
 const PERIOD_LOADING_KEYS = new Set(['periodRange.loading', 'periodRange.sessionLoading', 'periodRange.projectLoading']);
-// Limits, Subscriptions and Status read nothing from the selected range.
-const PERIOD_INDEPENDENT_VIEWS = new Set(['limits', 'subscriptions', 'status']);
+// Limits reads nothing from the selected range.
+const PERIOD_INDEPENDENT_VIEWS = new Set(['limits']);
 function hidePeriodContentForMessage(message) {
   hideHomeTrendTooltip();
   els.fixedPeriodMessage.textContent = message;
@@ -7178,7 +6996,7 @@ function hidePeriodContentForMessage(message) {
   els.breakdown.classList.add('hidden');
   els.serviceStatusPanel?.classList.add('hidden');
   els.limitsPanel.classList.add('hidden');
-  els.trendsPanel.classList.add('hidden');
+  els.trendsPanel?.classList.add('hidden');
   els.subscriptionsPanel?.classList.add('hidden');
   els.sessionDetail.classList.add('hidden');
   els.sessionDetailHead.classList.add('hidden');
@@ -8226,109 +8044,41 @@ function renderHomeSessionModule(rows) {
   const detailed = homeModulePreferencesApi.normalizeHomeSessionDisplayMode(state.settings?.homeSessionDisplayMode) === 'detailed';
   const ordered = detailed ? entries
     : [...entries.filter((entry) => isLive(entry.activityState)), ...entries.filter((entry) => !isLive(entry.activityState))];
-  ordered.forEach(({ row, activityState }, index) => {
-    const live = isLive(activityState);
-    const full = detailed || live;
+  ordered.forEach(({ row, activityState }) => {
     const item = document.createElement('div');
-    item.className = full ? 'home-list-row home-session-row' : 'home-list-row home-session-row is-compact';
+    item.className = 'home-list-row home-session-row';
     item.dataset.key = row.key;
-    if (!full && index > 0 && isLive(ordered[index - 1].activityState)) {
-      item.dataset.groupLabel = t('session.recent');
-      item.classList.add('starts-recent');
-    }
     const mark = document.createElement('span');
     applyHomeListMark(mark, iconKindFor({ client: row.client }, 'session'), clientColors[row.client] || stableColor(row.key, fallbackModelColors));
     const stateMark = document.createElement('span');
     stateMark.className = 'home-session-state';
     stateMark.dataset.state = activityState;
-    const stateLabelKey = { running: 'session.running', waiting: 'session.waiting', ended: 'session.finished' }[activityState];
-    stateMark.setAttribute('aria-hidden', stateLabelKey ? 'false' : 'true');
-    if (stateLabelKey) {
-      stateMark.setAttribute('role', 'img');
-      stateMark.setAttribute('aria-label', t(stateLabelKey));
-    }
-    stateMark.innerHTML = window.TokenMonitorSessionLive.sessionStateMarkup({
-      spin: 'home-session-spin',
-      arc: 'home-session-spin-arc',
-      check: 'home-session-check',
-      idle: 'home-session-idle',
-      waiting: 'home-session-waiting'
-    });
+    stateMark.setAttribute('aria-hidden', 'true');
+    const modelLabel = sessionRowsApi.sessionModelLabel(row);
     const name = document.createElement('span');
     name.className = 'home-list-name';
-    name.textContent = row.title || row.projectLabel || String(row.sessionId || '').slice(0, 12) || '—';
+    name.textContent = modelLabel || clientLabels[row.client] || row.client || '—';
     bindHoverMarquee(name);
     const value = document.createElement('span');
     value.className = 'home-list-value';
     value.textContent = formatCompact(row.totalTokens);
-    const device = row.remoteDevice && deviceIconsApi.sessionDeviceNode(document, row.remoteDevice, {
-      settings: state.settings, bindOverflow: bindHoverMarquee
-    });
-    // One age reading serves both layouts: the short form is what a row shows,
-    // the full phrase is what assistive technology hears.
     const ageAt = Date.parse(row.lastUsedAt || row.startedAt || '');
-    // One clock reading, so the short form and the phrase it announces cannot
-    // disagree across a minute boundary.
     const now = Date.now();
     const age = homeSessionAgo(ageAt, now);
     const shortAge = sessionRowsApi.sessionAgeShort(ageAt, now);
-    if (!full) {
-      const ago = document.createElement('span');
-      ago.className = 'home-list-aux home-session-ago';
-      ago.textContent = shortAge;
-      if (age) {
-        ago.setAttribute('role', 'img');
-        ago.setAttribute('aria-label', age);
-      }
-      item.append(mark, stateMark, name);
-      if (device) {
-        item.classList.add('has-source-device');
-        item.append(device);
-      }
-      item.append(ago, value);
-      body.append(item);
-      return;
-    }
     const meta = document.createElement('div');
     meta.className = 'home-session-meta';
-    const description = document.createElement('span');
-    description.className = 'home-list-sub session-compact-description';
-    // The same "N models" hover the Sessions list draws: the label stays the
-    // row's own text, and the tooltip lists the models behind the count.
-    const modelLabel = sessionRowsApi.sessionModelLabel(row);
-    const metadata = sessionRowsApi.sessionModelMetadataNode(document, { ...row, modelLabel }, {
-      translate: t, view: limitWindowsView,
-      latestModelLabel: t('session.latestModel'),
-      unattributedLabel: t('dashboard.tooltip.unclassified'),
-      formatTokens: formatCompact
-    });
-    if (device) meta.append(device);
-    if (metadata.childElementCount) description.append(metadata);
-    if (row.sessionGroup === 'cursor-grok-bot') {
-      if (description.childElementCount) description.append(document.createTextNode(' · '));
-      const count = document.createElement('span');
-      count.textContent = t('sessions.grokBotCount', { count: row.groupRows.length });
-      description.append(count);
-    }
-    // A live row keeps its age once it is a minute old: running covers up to ten
-    // minutes of quiet, so "8m" separates an active session from a stalled one
-    // where "<1m" would only repeat the state mark. Detailed rows show it always.
-    if (age && shortAge && (detailed || shortAge !== '<1m')) {
-      const ago = document.createElement('span');
-      ago.className = 'home-session-ago-inline';
-      ago.textContent = shortAge;
+    const ago = document.createElement('span');
+    ago.className = 'home-list-sub home-session-ago-inline';
+    ago.textContent = shortAge || '—';
+    if (age) {
       ago.setAttribute('role', 'img');
       ago.setAttribute('aria-label', age);
-      if (description.childElementCount) description.append(document.createTextNode(' · '));
-      description.append(ago);
     }
-    if (description.childElementCount) {
-      bindHoverMarquee(description);
-      meta.append(description);
-    }
-    const status = sessionRowsApi.sessionStatusNode(document, row, { prefix: 'home-session', translate: t,
-      view: limitWindowsView, showUsed: state.settings?.sessionContextMetric !== 'remaining' });
-    if (status) meta.append(status);
+    const cost = document.createElement('span');
+    cost.className = 'home-session-cache';
+    cost.textContent = formatCost(row.costUsd || 0, row.unpricedTokens);
+    meta.append(ago, cost);
     item.append(mark, stateMark, name, value, meta);
     body.append(item);
   });
@@ -9817,9 +9567,8 @@ function replaceDerivedStats(next) {
   const replaced = state.stats ? replacedNativeRangePeriods.get(state.stats) : null;
   if (replaced && next && next !== state.stats) {
     // Saved periods follow the same title policy as the stats they belong to.
-    replacedNativeRangePeriods.set(next, state.settings?.sessionTitlesEnabled === false
-      ? window.TokenMonitorSessionTitleDisplay.withoutSessionTitleStats({ periods: replaced }).periods
-      : replaced);
+    replacedNativeRangePeriods.set(next,
+      window.TokenMonitorSessionTitleDisplay.withoutSessionTitleStats({ periods: replaced }).periods);
   }
   state.stats = next;
 }
@@ -9833,8 +9582,7 @@ function applyLocalSessionActivity(stats) {
 
 function sessionStatsForDisplay(stats) {
   const current = applyLocalSessionActivity(stats);
-  return state.settings?.sessionTitlesEnabled === false
-    ? window.TokenMonitorSessionTitleDisplay.withoutSessionTitleStats(current) : current;
+  return window.TokenMonitorSessionTitleDisplay.withoutSessionTitleStats(current);
 }
 
 function setRendererSettings(next) {
@@ -10076,7 +9824,7 @@ function renderAppContent({ fromSearch = false } = {}) {
   if (state.breakdown === 'home') {
     els.breakdown.classList.add('hidden');
     els.serviceStatusPanel?.classList.add('hidden');
-    els.trendsPanel.classList.add('hidden');
+    els.trendsPanel?.classList.add('hidden');
     els.limitsPanel.classList.add('hidden');
     els.subscriptionsPanel?.classList.add('hidden');
     els.homePanel.classList.remove('hidden');
@@ -10085,41 +9833,17 @@ function renderAppContent({ fromSearch = false } = {}) {
     els.homePanel.classList.add('hidden');
     els.breakdown.classList.add('hidden');
     els.serviceStatusPanel?.classList.add('hidden');
-    els.trendsPanel.classList.add('hidden');
+    els.trendsPanel?.classList.add('hidden');
     els.subscriptionsPanel?.classList.add('hidden');
     els.limitsPanel.classList.remove('hidden');
     maybeFetchCodexResetForecast();
     renderLimits();
-  } else if (state.breakdown === 'trends') {
-    els.homePanel.classList.add('hidden');
-    els.breakdown.classList.add('hidden');
-    els.limitsPanel.classList.add('hidden');
-    els.serviceStatusPanel?.classList.add('hidden');
-    els.subscriptionsPanel?.classList.add('hidden');
-    els.trendsPanel.classList.remove('hidden');
-    renderTrends();
-  } else if (state.breakdown === 'subscriptions') {
-    els.homePanel.classList.add('hidden');
-    els.breakdown.classList.add('hidden');
-    els.limitsPanel.classList.add('hidden');
-    els.trendsPanel.classList.add('hidden');
-    els.serviceStatusPanel?.classList.add('hidden');
-    els.subscriptionsPanel?.classList.remove('hidden');
-    renderSubscriptionsPanel();
-  } else if (state.breakdown === 'status') {
-    els.homePanel.classList.add('hidden');
-    els.breakdown.classList.add('hidden');
-    els.limitsPanel.classList.add('hidden');
-    els.trendsPanel.classList.add('hidden');
-    els.subscriptionsPanel?.classList.add('hidden');
-    els.serviceStatusPanel?.classList.remove('hidden');
-    renderServiceStatus();
   } else if (state.openSession) {
     // session-detail view replaces the breakdown list; keep both the list and
     // limits hidden so a periodic re-render doesn't surface them over the detail.
     els.limitsPanel.classList.add('hidden');
     els.serviceStatusPanel?.classList.add('hidden');
-    els.trendsPanel.classList.add('hidden');
+    els.trendsPanel?.classList.add('hidden');
     els.subscriptionsPanel?.classList.add('hidden');
     els.homePanel.classList.add('hidden');
     els.breakdown.classList.add('hidden');
@@ -10148,7 +9872,7 @@ function renderAppContent({ fromSearch = false } = {}) {
     els.homePanel.classList.add('hidden');
     els.limitsPanel.classList.add('hidden');
     els.serviceStatusPanel?.classList.add('hidden');
-    els.trendsPanel.classList.add('hidden');
+    els.trendsPanel?.classList.add('hidden');
     els.subscriptionsPanel?.classList.add('hidden');
     els.breakdown.classList.remove('hidden');
     if (state.periodLoadingReason) {
@@ -10450,7 +10174,7 @@ function initFooterActionDisclosure() {
   // transition. Observe it so an open card follows both motion and instant
   // reduced-motion changes without a permanent animation-frame loop.
   const anchorObserver = new ResizeObserver(() => {
-    if (els.appUpdatePopover.matches(':popover-open')) positionAppUpdatePopover();
+    if (els.appUpdatePopover?.matches(':popover-open')) positionAppUpdatePopover();
   });
   anchorObserver.observe(actions);
   window.addEventListener('unload', () => anchorObserver.disconnect(), { once: true });
@@ -11556,7 +11280,7 @@ function applyAppearanceFromControls() {
 }
 
 async function saveAppearanceFromControls() {
-  await saveSettings({ ...appearancePatchFromControls(), discordRpcEnabled: Boolean(els.discordRpcInput.checked) });
+  await saveSettings({ ...appearancePatchFromControls(), discordRpcEnabled: false });
 }
 
 function syncHubModeUi() {
@@ -12847,7 +12571,7 @@ function syncSettingsForm() {
     !supportsLocalizedCompactTokenUnits(currentLocale())
   );
   els.swapSettingsRefreshInput.checked = state.settings.settingsInTitlebar === true;
-  els.discordRpcInput.checked = Boolean(state.settings.discordRpcEnabled);
+  if (els.discordRpcInput) els.discordRpcInput.checked = false;
   els.floatingBubbleInput.checked = state.settings.floatingBubbleEnabled === true;
   const floatingBubbleTrigger = state.settings.floatingBubbleTrigger === 'hover' ? 'hover' : 'click';
   for (const input of els.floatingBubbleTriggerInputs || []) input.checked = input.value === floatingBubbleTrigger;
@@ -13888,24 +13612,6 @@ function renderSessionSettingsList() {
   const wrap = document.createElement('div');
   wrap.id = 'sessionSettingsList';
   wrap.className = 'settings-nested-list trend-settings-list';
-  const titleLabel = document.createElement('label');
-  titleLabel.className = 'checkbox-label trend-settings-row';
-  const titleInput = document.createElement('input');
-  titleInput.type = 'checkbox';
-  titleInput.name = 'sessionTitlesEnabled';
-  titleInput.checked = state.settings?.sessionTitlesEnabled !== false;
-  titleInput.setAttribute('aria-describedby', 'sessionTitlesNote');
-  const titleText = document.createElement('span');
-  titleText.textContent = t('settings.session.showTitles');
-  titleLabel.append(titleInput, titleText);
-  const titleNote = document.createElement('p');
-  titleNote.id = 'sessionTitlesNote';
-  titleNote.className = 'settings-note';
-  titleNote.textContent = t('settings.session.showTitlesNote');
-  titleInput.addEventListener('change', async () => {
-    await saveSettings({ sessionTitlesEnabled: titleInput.checked });
-  });
-  wrap.append(titleLabel, titleNote);
   // A plain `.settings-item` row, matching the Model ranking control in Main —
   // the same title-left/control-right shape.
   const row = document.createElement('div');
@@ -17128,17 +16834,8 @@ async function init() {
   applyEffectiveCurrencyRates();
   deliverTrayProviderIcons();
 
-  state.appUpdate = await window.tokenMonitor.getAppUpdateState();
-  renderAppUpdatePill();
-  renderSettingsAppUpdateRow();
-  window.tokenMonitor.onAppUpdatePush?.((payload) => {
-    state.appUpdate = payload;
-    renderAppUpdatePill();
-    renderSettingsAppUpdateRow();
-    renderAutomaticAppUpdateControl();
-    syncSettingResets();
-    if (els.appUpdatePopover.matches(':popover-open')) renderAppUpdatePopover(payload);
-  });
+  // Upstream auto-updates are disabled in this fork.
+  state.appUpdate = null;
   if (state.appInfo?.loginItemSupported) {
     state.settings.startAtLogin = Boolean(state.appInfo.loginItemOpenAtLogin);
   }
@@ -17180,14 +16877,7 @@ function followOpenSessionToPeriod() {
         state.openSession = null;
       }
     } else {
-      // The detail's cost is the destination period's row, like its turns;
-      // no row there means no cost to spread over its turns.
-      const entry = sessionLiveStatsEntry({ ...state.openSession, period: state.period });
-      openSessionDetail({
-        ...state.openSession,
-        sessionCost: sessionLiveCost(entry, state.openSession.client),
-        returnTo: null
-      });
+      state.openSession = null;
     }
   } else if (state.openSession) {
     state.openSession = null;
@@ -17282,41 +16972,6 @@ document.addEventListener('keydown', (event) => {
 });
 
 els.breakdown.addEventListener('scroll', settleOffscreenBreakdownNumbers, { passive: true });
-els.breakdown.addEventListener('click', (event) => {
-  if (event.target?.dataset?.detailTokenToggle === 'true') return;
-  if (state.breakdown !== 'session') return;
-  const rowEl = event.target.closest('.row');
-  if (!rowEl) return;
-  if (rowEl.dataset.sessionGroup) {
-    const period = state.stats?.periods?.[state.period];
-    const summary = sessionRowsForPeriod(period).find((row) => row.key === rowEl.dataset.key);
-    if (summary) {
-      const request = { kind: 'session-group', period: state.period, summary };
-      state.openSession = request;
-      renderSessionGroupDetail(request);
-    }
-    return;
-  }
-  const key = rowEl.dataset.key || '';            // "session:<client>:<sessionId>"
-  const client = rowEl.dataset.client || '';
-  if (!sessionRowsApi.sessionRowDetailAvailable({ client, sessionDetailAvailable: rowEl.dataset.reasonixDetail === 'true' })) return;
-  const match = key.match(/^session:([^:]+):(.+)$/);
-  if (!match) return;
-  const sessionId = client === 'reasonix' ? `reasonix:${match[2]}` : match[2];
-  const session = client === 'reasonix'
-    ? reasonixSessionList?.periods[state.period]?.[sessionId]
-    : displayedSessions(state.period)?.[`${client}:${sessionId}`];
-  if (client === 'reasonix' && !session?.reasonixSessionRef) return;
-  const { sourceDevice, sessionDetailHeading } = window.TokenMonitorDomReconcile.data(rowEl) || {};
-  openSessionDetail({
-    client,
-    sessionId,
-    reasonixSessionRef: session?.reasonixSessionRef,
-    sessionCost: Number(session?.costUsd || 0),
-    sourceDevice,
-    title: sessionDetailHeading || rowEl.querySelector('.row-title')?.textContent || ''
-  });
-});
 
 els.breakdown.addEventListener('keydown', (event) => {
   sessionRowsApi.handleBreakdownRowKeydown(event);
@@ -18013,7 +17668,7 @@ els.swapSettingsRefreshInput.addEventListener('change', () => {
   applyControlLayout(els.swapSettingsRefreshInput.checked);
   void saveAppearanceFromControls();
 });
-els.discordRpcInput.addEventListener('change', saveAppearanceFromControls);
+els.discordRpcInput?.addEventListener('change', saveAppearanceFromControls);
 els.windowBehaviorInput.addEventListener('change', () => saveSettings({ windowBehavior: els.windowBehaviorInput.value }));
 els.keepAboveTaskbarInput?.addEventListener('change', () => saveSettings({ keepAboveTaskbar: els.keepAboveTaskbarInput.checked }));
 els.floatingBubbleInput.addEventListener('change', () => {
@@ -18416,10 +18071,15 @@ els.closeButton.addEventListener('click', (event) => {
   if (event.detail > 0) els.closeButton.blur();
   window.tokenMonitor.close();
 });
-els.trendsPanel.addEventListener('click', (event) => {
+els.openDashboardButton?.classList.toggle('hidden', typeof window.tokenMonitor?.openDashboard !== 'function');
+els.openDashboardButton?.addEventListener('click', (event) => {
+  if (event.detail > 0) els.openDashboardButton.blur();
+  window.tokenMonitor?.openDashboard?.();
+});
+els.trendsPanel?.addEventListener('click', (event) => {
   if (event.target.closest('.trends-spark, .trends-open-hint')) window.tokenMonitor.openDashboard();
 });
-els.trendsPanel.addEventListener('keydown', (event) => {
+els.trendsPanel?.addEventListener('keydown', (event) => {
   if ((event.key === 'Enter' || event.key === ' ') && event.target.closest('.trends-spark')) {
     event.preventDefault();
     window.tokenMonitor.openDashboard();
@@ -18460,107 +18120,100 @@ async function runAppUpdateAction() {
   renderSettingsAppUpdateRow();
 }
 
-els.appUpdatePillAction.addEventListener('click', async () => {
-  // While a download or install is under way the press shows its progress.
-  if (els.appUpdatePillAction.getAttribute('aria-disabled') === 'true') {
-    showAppUpdatePopover();
-    return;
-  }
-  if (appUpdatePresentationApi.appUpdateActionMode(state.appUpdate) === 'release') hideAppUpdatePopover();
-  await runAppUpdateAction();
-});
-
-for (const target of [els.appUpdatePillAction, els.appUpdatePopover]) {
-  target.addEventListener('pointerenter', (event) => {
-    if (event.pointerType === 'touch') return;
-    if (target === els.appUpdatePopover || els.appUpdatePopover.matches(':popover-open')) clearAppUpdateCardTimers();
-    else scheduleAppUpdatePopoverOpen();
+if (els.appUpdatePillAction && els.appUpdatePopover) {
+  els.appUpdatePillAction.addEventListener('click', async () => {
+    if (els.appUpdatePillAction.getAttribute('aria-disabled') === 'true') {
+      showAppUpdatePopover();
+      return;
+    }
+    if (appUpdatePresentationApi.appUpdateActionMode(state.appUpdate) === 'release') hideAppUpdatePopover();
+    await runAppUpdateAction();
   });
-  target.addEventListener('pointerleave', (event) => {
-    if (event.pointerType === 'touch') return;
-    scheduleAppUpdatePopoverClose();
-  });
-}
 
-// Keyboard users get the card on focus, the same moment pointer users get it on
-// hover, and Tab then moves into it rather than past it.
-els.appUpdatePillAction.addEventListener('focus', () => {
-  if (suppressAppUpdateCardFocusOpen) {
-    suppressAppUpdateCardFocusOpen = false;
-    return;
+  for (const target of [els.appUpdatePillAction, els.appUpdatePopover]) {
+    target.addEventListener('pointerenter', (event) => {
+      if (event.pointerType === 'touch') return;
+      if (target === els.appUpdatePopover || els.appUpdatePopover.matches(':popover-open')) clearAppUpdateCardTimers();
+      else scheduleAppUpdatePopoverOpen();
+    });
+    target.addEventListener('pointerleave', (event) => {
+      if (event.pointerType === 'touch') return;
+      scheduleAppUpdatePopoverClose();
+    });
   }
-  if (els.appUpdatePillAction.matches(':focus-visible')) showAppUpdatePopover();
-});
-els.appUpdatePillAction.addEventListener('keydown', (event) => {
-  if (event.key !== 'Tab' || event.shiftKey || !els.appUpdatePopover.matches(':popover-open')) return;
-  // Dismiss while it is offered; otherwise the notes body, which is a focusable
-  // scroller. A generic button search lands on a release link deep in the notes,
-  // or finds nothing at all once Dismiss is hidden during an install.
-  const dismiss = els.appUpdatePopoverDismiss.classList.contains('hidden') || els.appUpdatePopoverDismiss.disabled
-    ? null
-    : els.appUpdatePopoverDismiss;
-  const target = dismiss || (els.appUpdatePopoverBody.classList.contains('hidden') ? null : els.appUpdatePopoverBody);
-  if (!target) return;
-  event.preventDefault();
-  target.focus();
-});
-for (const target of [els.appUpdatePillAction, els.appUpdatePopover]) {
-  target.addEventListener('focusout', (event) => {
-    const next = event.relatedTarget;
-    if (next && (els.appUpdatePopover.contains(next) || next === els.appUpdatePillAction)) return;
-    if (els.appUpdatePopover.matches(':hover') || els.appUpdatePillAction.matches(':hover')) return;
+
+  els.appUpdatePillAction.addEventListener('focus', () => {
+    if (suppressAppUpdateCardFocusOpen) {
+      suppressAppUpdateCardFocusOpen = false;
+      return;
+    }
+    if (els.appUpdatePillAction.matches(':focus-visible')) showAppUpdatePopover();
+  });
+  els.appUpdatePillAction.addEventListener('keydown', (event) => {
+    if (event.key !== 'Tab' || event.shiftKey || !els.appUpdatePopover.matches(':popover-open')) return;
+    const dismiss = els.appUpdatePopoverDismiss?.classList.contains('hidden') || els.appUpdatePopoverDismiss?.disabled
+      ? null
+      : els.appUpdatePopoverDismiss;
+    const target = dismiss || (els.appUpdatePopoverBody?.classList.contains('hidden') ? null : els.appUpdatePopoverBody);
+    if (!target) return;
+    event.preventDefault();
+    target.focus();
+  });
+  for (const target of [els.appUpdatePillAction, els.appUpdatePopover]) {
+    target.addEventListener('focusout', (event) => {
+      const next = event.relatedTarget;
+      if (next && (els.appUpdatePopover.contains(next) || next === els.appUpdatePillAction)) return;
+      if (els.appUpdatePopover.matches(':hover') || els.appUpdatePillAction.matches(':hover')) return;
+      hideAppUpdatePopover();
+    });
+  }
+
+  document.addEventListener('pointerdown', (event) => {
+    if (!els.appUpdatePopover.matches(':popover-open')) return;
+    if (els.appUpdatePopover.contains(event.target) || els.appUpdatePill?.contains(event.target)) return;
+    hideAppUpdatePopover();
+  }, true);
+  document.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape' || !els.appUpdatePopover.matches(':popover-open')) return;
     hideAppUpdatePopover();
   });
-}
 
-// A manual popover, so a press on the button is not also a light dismiss: the
-// card stays up to show the download it just started. Outside presses and Escape
-// are handled here instead.
-document.addEventListener('pointerdown', (event) => {
-  if (!els.appUpdatePopover.matches(':popover-open')) return;
-  if (els.appUpdatePopover.contains(event.target) || els.appUpdatePill.contains(event.target)) return;
-  hideAppUpdatePopover();
-}, true);
-document.addEventListener('keydown', (event) => {
-  if (event.key !== 'Escape' || !els.appUpdatePopover.matches(':popover-open')) return;
-  hideAppUpdatePopover();
-});
+  els.appUpdatePopover.addEventListener('toggle', (event) => {
+    const open = event.newState === 'open';
+    if (els.appUpdatePillAction.hasAttribute('aria-haspopup')) {
+      els.appUpdatePillAction.setAttribute('aria-expanded', String(open));
+    }
+  });
 
-els.appUpdatePopover.addEventListener('toggle', (event) => {
-  const open = event.newState === 'open';
-  if (els.appUpdatePillAction.hasAttribute('aria-haspopup')) {
-    els.appUpdatePillAction.setAttribute('aria-expanded', String(open));
+  els.appUpdatePopoverDismiss?.addEventListener('click', async () => {
+    const version = state.appUpdate?.latest?.version;
+    if (!version) return;
+    hideAppUpdatePopover();
+    state.appUpdate = await window.tokenMonitor.dismissAppUpdate(version);
+    renderAppUpdatePill();
+    renderSettingsAppUpdateRow();
+  });
+
+  for (const container of [els.appUpdatePopoverBody, els.appUpdateNotesBody].filter(Boolean)) {
+    container.addEventListener('click', async (event) => {
+      const link = event.target.closest('[data-release-url]');
+      if (!link || !container.contains(link)) return;
+      await window.tokenMonitor.openExternal(link.dataset.releaseUrl);
+    });
   }
-});
 
-els.appUpdatePopoverDismiss.addEventListener('click', async () => {
-  const version = state.appUpdate?.latest?.version;
-  if (!version) return;
-  hideAppUpdatePopover();
-  state.appUpdate = await window.tokenMonitor.dismissAppUpdate(version);
-  renderAppUpdatePill();
-  renderSettingsAppUpdateRow();
-});
-
-for (const container of [els.appUpdatePopoverBody, els.appUpdateNotesBody]) {
-  container.addEventListener('click', async (event) => {
-    const link = event.target.closest('[data-release-url]');
-    if (!link || !container.contains(link)) return;
-    await window.tokenMonitor.openExternal(link.dataset.releaseUrl);
+  window.addEventListener('resize', () => {
+    if (els.appUpdatePopover.matches(':popover-open')) positionAppUpdatePopover();
   });
 }
 
-window.addEventListener('resize', () => {
-  if (els.appUpdatePopover.matches(':popover-open')) positionAppUpdatePopover();
-});
-
-els.appUpdateCheckButton.addEventListener('click', async () => {
+els.appUpdateCheckButton?.addEventListener('click', async () => {
   state.appUpdate = await window.tokenMonitor.checkAppUpdateNow();
   renderAppUpdatePill();
   renderSettingsAppUpdateRow();
 });
 
-els.appUpdateViewReleaseButton.addEventListener('click', async () => {
+els.appUpdateViewReleaseButton?.addEventListener('click', async () => {
   await runAppUpdateAction();
 });
 
@@ -18698,9 +18351,8 @@ const allTimeSessions = allTimeSessionsApi.createAllTimeSessionsLoader({
   fetchSessions: (snapshotId) => window.tokenMonitor.getAllTimeSessions(snapshotId),
   currentSnapshot: () => state.stats?.snapshot,
   needed: allTimeSessionsNeeded,
-  projectSessions: (sessions) => state.settings?.sessionTitlesEnabled === false
-    ? window.TokenMonitorSessionTitleDisplay.withoutSessionTitles(sessions) : sessions,
-  projectionKey: () => state.settings?.sessionTitlesEnabled !== false,
+  projectSessions: (sessions) => window.TokenMonitorSessionTitleDisplay.withoutSessionTitles(sessions),
+  projectionKey: () => false,
   onLoaded: () => {
     if (state.stats) replaceDerivedStats(sessionStatsForDisplay(allTimeSessions.attach(state.stats)));
     statsRenderScheduler.request();

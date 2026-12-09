@@ -21,7 +21,6 @@ app.commandLine.appendSwitch('process-per-site');
 
 const { createRetainedWindow, captureRetainedWindowState, restoreRetainedWindowState } = require('./retainedWindow');
 const { createIdleHeapCollector } = require('./idleHeap');
-const { autoUpdater } = require('electron-updater');
 const { defaultDeviceId, generateHubSecret, lanIpv4Addresses, loadDotEnv, pidFilePath, readJson, sharedDataDir } = require('../shared/config');
 const { CredentialStore, credentialSettingsForRenderer, hasCredentialSettings, persistSettingsAndCredentials, stripCredentialSettings, writePrivateJsonAtomic } = require('../shared/credentialStore');
 const { installSafeStdout } = require('../shared/safeStdio');
@@ -149,7 +148,6 @@ const {
   clientDiagnosticRoots,
   getTokscaleStatus,
   lookupModelPricing,
-  pricingFingerprint,
   normalizeHistoryIntervalMs,
   visibleDiagnosticRoots
 } = require('../shared/collector');
@@ -241,25 +239,6 @@ const {
   normalizeHomeModuleOrder,
   normalizeHomeSessionDisplayMode
 } = require('./renderer/homeModulePreferences');
-const {
-  APP_UPDATE_STARTUP_DELAY_MS,
-  appUpdateInstallSupport,
-  classifyAppUpdateError,
-  checkLatestRelease,
-  deriveAppUpdateAvailability,
-  downloadedAppUpdateMatchesLatest,
-  installFailureErrorKind,
-  latestForCurrentVersion,
-  latestFromUpdaterInfo,
-  mergeLatestReleaseMetadata,
-  providerUpdateCheckAvailability,
-  RELEASES_URL,
-  resolveAppUpdateCheckError,
-  shouldDownloadAutomaticAppUpdate,
-  shouldSkipAppUpdateCheck,
-  updateInstallQuitPolicy
-} = require('../shared/appUpdater');
-
 
 const { stepfunToken } = require('../shared/providers/stepfun/limits');
 
@@ -311,8 +290,7 @@ const { MIMO_PLATFORM_CONSOLE_URL } = require('../shared/providers/mimo/limits')
 const { deviceHistoryRevision, historyPreview, historyRevision } = require('../shared/history');
 const { completeHistorySource, resolveCompleteHistory, resolveCompleteHistoryWithDevices } = require('./historySource');
 const { fixedPeriodHistoryMeta } = require('./fixedPeriodHistory');
-const { readSessionDetailForPlatform, runSessionDetailWorker } = require('../shared/sessionDetailResolver');
-const { startDiscordRpc, stopDiscordRpc, updateDiscordRpc } = require('./discordRpc');
+const { stopDiscordRpc } = require('./discordRpc');
 const {
   commitMacWidgetSnapshot,
   discardMacWidgetSnapshot,
@@ -361,9 +339,8 @@ const {
   skipTaskbarForSettings,
   trayToggleAction
 } = require('./trayModeSettings');
-const { SERVICE_STATUS_PROVIDERS, createServiceStatusClient } = require('./serviceStatus');
+const { SERVICE_STATUS_PROVIDERS } = require('./serviceStatus');
 const { createCodexResetForecastClient } = require('./providers/codex/resetForecast');
-const { createUpdateInstallQuitGuard, observeUpdateInstallHandoff } = require('./updateInstallQuit');
 const { classifyStreamFailure } = require('./syncConnection');
 const {
   attachLocalNativeRanges,
@@ -554,9 +531,9 @@ const SMART_COLLECTION_INTERVAL_MS = 10 * 60 * 1000;
 const DEFAULT_COLLECTION_INTERVAL_MS = 5 * 60 * 1000;
 const HUB_DEFAULT_PORT = 17321;
 const KNOWN_CLIENT_LIST = KNOWN_CLIENTS.split(',').map((id) => ({ id }));
-const DEFAULT_VIEW_LIST = ['home', 'limits', 'tool', 'model', 'project', 'session', 'device', 'trends', 'subscriptions', 'status'].map((id) => ({ id }));
-const DEFAULT_HOME_MODULE_LIST = ['limits', 'tool', 'model', 'session', 'device', 'trends', 'subscriptions'].map((id) => ({ id }));
-const TRAY_OPEN_VIEW_IDS = new Set(['home', 'project', 'session', 'limits', 'trends', 'status']);
+const DEFAULT_VIEW_LIST = ['home', 'limits', 'tool', 'model'].map((id) => ({ id }));
+const DEFAULT_HOME_MODULE_LIST = ['limits', 'tool', 'model'].map((id) => ({ id }));
+const TRAY_OPEN_VIEW_IDS = new Set(['home', 'tool', 'model', 'limits']);
 
 let mainWindow = null;
 let dashboardWindow = null;
@@ -581,10 +558,6 @@ let credentialStorageErrorShown = false;
 
 const sessionUsageArchiveStore = createSessionUsageArchiveStore({ cursorUsageEvents: createCursorUsageEventIndex() });
 let rendererViewState = normalizeInitialRendererViewState();
-// Cursor's status page now redirects to status.x.ai, which is unreachable from
-// mainland China without a proxy — on the global fetch that card would read
-// "Unable to check status" on exactly the networks this transport exists for.
-const serviceStatusClient = createServiceStatusClient({ fetchImpl: electronLimitsFetch() });
 const codexResetForecastClient = createCodexResetForecastClient({
   fetchImpl: electronLimitsFetch()
 });
@@ -634,7 +607,7 @@ function defaultSettings() {
     // to a random secret generated in startEmbeddedHub() if env is empty.
     hubHostSecret: process.env.TOKEN_MONITOR_SECRET || '',
     secret: process.env.TOKEN_MONITOR_SECRET || '',
-    hubSyncSessionTitles: parseBoolean(process.env.TOKEN_MONITOR_SYNC_SESSION_TITLES, false),
+    hubSyncSessionTitles: false,
     syncContentState: normalizeSyncContentState(null),
     windowBehavior,
     alwaysOnTop: windowBehavior === 'floating',
@@ -684,7 +657,7 @@ function defaultSettings() {
     // `used` is what the Sessions view and this app's own readouts show, while
     // the clients' default footers tend to lead with what is left.
     sessionContextMetric: 'used',
-    sessionTitlesEnabled: true,
+    sessionTitlesEnabled: false,
     periodMonthMode: 'month',
     periodTabOrder: [],
     themeColors: {},
@@ -2213,7 +2186,11 @@ function readSettings() {
       merged.homeModuleOrder = normalizeHomeModuleOrder(saved.homeModuleOrder, DEFAULT_HOME_MODULE_LIST).join(',');
     }
     if (saved.hiddenHomeModules !== undefined) {
-      merged.hiddenHomeModules = normalizeHiddenHomeModules(saved.hiddenHomeModules, DEFAULT_HOME_MODULE_LIST);
+      const legacyDefaultHidden = String(saved.hiddenHomeModules || '').trim() === 'tool,device'
+        && (!saved.homeModuleOrder || String(saved.homeModuleOrder).trim() === 'limits,tool,model,session,device,trends,subscriptions');
+      merged.hiddenHomeModules = legacyDefaultHidden
+        ? ''
+        : normalizeHiddenHomeModules(saved.hiddenHomeModules, DEFAULT_HOME_MODULE_LIST);
     }
     merged.showHomeLimitBars = parseBoolean(merged.showHomeLimitBars, false);
     merged.homeVendorColors = parseBoolean(merged.homeVendorColors, false);
@@ -2235,7 +2212,8 @@ function readSettings() {
     merged.opencodeLocalLimitsEnabled = parseBoolean(merged.opencodeLocalLimitsEnabled, false);
     delete merged.workbuddyLocalAppEnabled;
     merged.windowMaximized = parseBoolean(merged.windowMaximized, false);
-    merged.automaticAppUpdates = parseBoolean(merged.automaticAppUpdates, false);
+    merged.automaticAppUpdates = false;
+    merged.discordRpcEnabled = false;
     if (saved.homeLimitProviderOrder !== undefined) {
       merged.homeLimitProviderOrder = migrateHomeLimitProviderOrder(saved.homeLimitProviderOrder);
     }
@@ -2282,7 +2260,7 @@ function readSettings() {
     merged.modelRankingMetric = normalizeRankingMetric(merged.modelRankingMetric);
     merged.homeActiveDaysWindow = normalizeHomeActiveDaysWindow(merged.homeActiveDaysWindow);
     merged.showExactHomeTrendTokens = parseBoolean(merged.showExactHomeTrendTokens, false);
-    merged.sessionTitlesEnabled = parseBoolean(merged.sessionTitlesEnabled, true);
+    merged.sessionTitlesEnabled = false;
     merged.sessionContextMetric = normalizeSessionContextMetric(merged.sessionContextMetric);
     merged.reduceMotion = motionPreferenceApi.normalize(merged.reduceMotion);
     for (const key of ['macGlassLightColors', 'macGlassDarkColors']) {
@@ -2298,7 +2276,7 @@ function readSettings() {
     merged.compactTokenUnits = normalizeCompactTokenUnits(merged.compactTokenUnits);
     merged.modelAliases = normalizeModelAliases(merged.modelAliases);
     merged.syncContentState = normalizeSyncContentState(merged.syncContentState);
-    merged.hubSyncSessionTitles = parseBoolean(merged.hubSyncSessionTitles, false);
+    merged.hubSyncSessionTitles = false;
     merged.modelAliasGrouping = normalizeModelAliasGrouping(merged.modelAliasGrouping);
     merged.textSize = fontSettingsApi.normalizeTextSize(merged.textSize);
     merged.interfaceFontFamily = fontSettingsApi.normalizeFontFamily(merged.interfaceFontFamily);
@@ -2947,11 +2925,11 @@ function electronPresentationStats(stats) {
   const accountPresentation = settings?.limitAccountPresentation;
   const aliases = settings?.modelAliases;
   const grouping = settings?.modelAliasGrouping;
-  const key = JSON.stringify([limitOptions, accountPresentation?.antigravity?.planLabels, aliases ?? null, grouping ?? null, settings?.sessionTitlesEnabled !== false]);
+  const key = JSON.stringify([limitOptions, accountPresentation?.antigravity?.planLabels, aliases ?? null, grouping ?? null, false]);
   return presentationCache.get(stats, key, () => {
     const sourced = projectSessionDeviceStats(stats, settings?.deviceId);
     return projectModelAliasStats(
-      projectLimitStatsForDisplay(settings?.sessionTitlesEnabled === false ? withoutSessionTitleStats(sourced) : sourced, { ...limitOptions, accountPresentation }),
+      projectLimitStatsForDisplay(withoutSessionTitleStats(sourced), { ...limitOptions, accountPresentation }),
       aliases,
       { grouping }
     );
@@ -2974,7 +2952,7 @@ function rendererAllTimeSessions(stats) {
   if (!stats) return null;
   const aliases = settings?.modelAliases;
   const grouping = settings?.modelAliasGrouping;
-  const key = JSON.stringify([aliases ?? null, grouping ?? null, settings?.sessionTitlesEnabled !== false]);
+  const key = JSON.stringify([aliases ?? null, grouping ?? null, false]);
   return allTimeSessionsCache.get(stats, key, () => {
     const complete = completeLocalSyncStats(stats);
     const hubSnapshot = snapshotLocalDevices.get(stats);
@@ -2986,7 +2964,7 @@ function rendererAllTimeSessions(stats) {
       : complete.devices;
     const unstamped = Object.fromEntries(Object.entries(sessions).map(([id, { sourceDevice: _owner, ...session }]) => [id, session]));
     const sourced = projectSessionDeviceSessions(unstamped, devices, ['month', 'allTime']);
-    const inline = projectModelAliasSessions(stats, settings?.sessionTitlesEnabled === false ? withoutSessionTitles(sourced) : sourced, aliases, { grouping });
+    const inline = projectModelAliasSessions(stats, withoutSessionTitles(sourced), aliases, { grouping });
     if (!stats.sessionDetailsOmitted?.month) return inline;
 
     const withoutConfirmedOwners = rows => Object.fromEntries(Object.entries(rows).map(([id, session]) => [
@@ -3335,7 +3313,7 @@ async function startEmbeddedHub() {
       deployment: 'app',
       host: '0.0.0.0',
       secret: settings.hubHostSecret,
-      syncSessionTitles: settings.hubSyncSessionTitles === true,
+      syncSessionTitles: false,
       dataFile: hubDataFile(),
       logger: { error: (err) => console.log(`[hub] ${err?.message || err}`) }
     });
@@ -3444,8 +3422,7 @@ async function postToHub(summary) {
   const fetchForUpload = (target, options) => fetchFromHub(target, { ...options, redirect: 'error',
     signal: AbortSignal.any([syncOptions.signal, AbortSignal.timeout(15_000)]) });
   const { response } = await postSyncPayload(fetchForUpload, url, {
-    syncSessionTitles: syncOptions.syncSessionTitles,
-    sessionTitleSyncGeneration: syncOptions.sessionTitleSyncGeneration,
+    syncSessionTitles: false,
     headers: {
       'content-type': 'application/json',
       [HUB_RESPONSE_HEADER]: HUB_RESPONSE_MINIMAL,
@@ -4915,10 +4892,11 @@ function publishLocalSessionActivity(patch) {
   // Only activity metadata crosses IPC. Accounting freshness, sync uploads,
   // exports, History and rate samples remain on the usage publication lane.
   const displayPatch = localActivityPatch(latestStats);
-  const visiblePatch = settings.sessionTitlesEnabled === false
-    ? { ...displayPatch, nativeSessions: Object.fromEntries(Object.entries(displayPatch.nativeSessions)
-        .map(([name, sessions]) => [name, withoutSessionTitles(sessions)])) }
-    : displayPatch;
+  const visiblePatch = {
+    ...displayPatch,
+    nativeSessions: Object.fromEntries(Object.entries(displayPatch.nativeSessions)
+      .map(([name, sessions]) => [name, withoutSessionTitles(sessions)]))
+  };
   presentationCache.updateActivity(previous, latestStats, (stats) => applyActivityPatch(stats, visiblePatch));
   const activityStats = electronPresentationStats(latestStats);
   pluginRuntime?.publishStats(activityStats, latestStats);
@@ -5106,8 +5084,8 @@ function compactTokenDisplayOptions() {
   };
 }
 
-function updateDiscordRpcDisplay(stats) {
-  updateDiscordRpc(stats, settings?.currency, compactTokenDisplayOptions());
+function updateDiscordRpcDisplay() {
+  // Discord Rich Presence is intentionally disabled in this fork.
 }
 
 function refreshTrayContextMenu() {
@@ -7174,41 +7152,7 @@ let quitInProgress = false;
 // Owned by the update-install guard below and by nothing else: electron-updater
 // restarts the process itself, so the exit has to stand down or the install
 // never runs.
-let skipForcedQuit = false;
-
-// An install request stands the forced exit down, and quitAndInstall() never
-// reports back whether the installer actually took over. The guard owns that
-// unconfirmed window; these two flags are all it touches here. See
-// updateInstallQuit.js for why the claim expires and what promotes it.
-// Set once the hand-off listener is actually attached; see the guard's watchdog.
-let updateHandoffObserved = false;
-
-const updateInstallQuit = createUpdateInstallQuitGuard({
-  ...updateInstallQuitPolicy(),
-  watchdogEnabled: () => updateHandoffObserved,
-  claim: () => { quitRequested = true; skipForcedQuit = true; },
-  release: () => { quitRequested = false; skipForcedQuit = false; },
-  onStalled: () => {
-    // The bound is far enough out that reaching it means the install genuinely
-    // stalled, which is exactly what the user is looking at: they pressed Install
-    // and the app neither restarted nor complained. What to do about it depends on
-    // whether the attempt survived: where the guard handed it back the update is
-    // still one press away, and only where it did not is a restart the way out.
-    setNativeAppUpdateState({
-      phase: 'error',
-      progress: null,
-      error: 'Update installer did not start',
-      errorKind: installFailureErrorKind({ spent: updateInstallQuit.isSpent(), stalled: true })
-    });
-  },
-  onHandoff: (afterStalledReport) => {
-    // The bound is a decision to stop waiting, not proof the installer is dead, so
-    // a hand-off that turns up later withdraws the report rather than leaving the
-    // app advising a restart it is about to perform itself.
-    if (!afterStalledReport) return;
-    setNativeAppUpdateState({ phase: 'downloaded', progress: 100, error: null });
-  }
-});
+const skipForcedQuit = false;
 
 // The single quit path. Teardown above is what used to hang, so it runs
 // synchronously and cheaply, and then app.exit() ends the process without
@@ -7455,440 +7399,8 @@ async function refreshAfterPricingChange() {
   }
 }
 
-let appUpdateCheckInFlight = false;
-let appUpdateCheckPromise = null;
-let appUpdateLastError = null;
-let appUpdateLastAttemptAt = null;
-let appUpdateBackgroundTimer = null;
-let appUpdateNativeBusy = false;
-let appUpdateNativeConfigured = false;
-let appUpdateNativeState = {
-  phase: 'idle',
-  version: null,
-  progress: null,
-  error: null,
-  errorKind: null
-};
-
-function rememberSuccessfulAppUpdateCheck(latest, checkedAt = new Date().toISOString(), { clearLatest = false } = {}) {
-  if (!latest && !clearLatest) return null;
-  const remembered = latest
-    ? mergeLatestReleaseMetadata(settings?.appUpdate?.lastKnownLatest, latest)
-    : null;
-  settings.appUpdate = {
-    ...(settings.appUpdate || {}),
-    lastCheckedAt: checkedAt,
-    lastKnownLatest: remembered
-  };
-  saveSettings();
-  appUpdateLastAttemptAt = checkedAt;
-  appUpdateLastError = null;
-  return remembered;
-}
-
-function setNativeAppUpdateState(patch = {}) {
-  const next = { ...appUpdateNativeState, ...patch };
-  // A kind belongs to the error it arrived with and must never outlive it, so any
-  // patch that touches `error` without naming one clears it. That keeps the
-  // ordinary updater failures generic without every call site restating it.
-  if ('error' in patch && !('errorKind' in patch)) next.errorKind = null;
-  appUpdateNativeState = next;
-  sendAppUpdatePush();
-}
-
-function configureNativeAppUpdater() {
-  if (appUpdateNativeConfigured) return;
-  appUpdateNativeConfigured = true;
-  autoUpdater.autoDownload = false;
-  autoUpdater.autoInstallOnAppQuit = false;
-  if (process.platform === 'win32' && appUpdateInstallSupport({
-    isPackaged: app.isPackaged, platform: process.platform, env: process.env
-  }).supported) {
-    // Keep NSIS updates in the running installation even if its registry records
-    // are missing. NsisUpdater forwards this through the installer's /D= option.
-    autoUpdater.installDirectory = path.dirname(process.execPath);
-  }
-  // Notes for every release between this version and the latest, not only the
-  // latest's, so the update card covers everything the user is about to receive.
-  autoUpdater.fullChangelog = true;
-  autoUpdater.logger = console;
-  autoUpdater.on('download-progress', (progress) => {
-    setNativeAppUpdateState({
-      phase: 'downloading',
-      progress: Number.isFinite(progress?.percent) ? Math.max(0, Math.min(100, progress.percent)) : null,
-      error: null
-    });
-  });
-  autoUpdater.on('update-downloaded', (info) => {
-    appUpdateNativeBusy = false;
-    const latest = latestFromUpdaterInfo(info);
-    setNativeAppUpdateState({ phase: 'downloaded', version: latest?.version || info?.version || appUpdateNativeState.version || null, progress: 100, error: null });
-  });
-  // The hand-off is emitted on Electron's own autoUpdater, not electron-updater's:
-  // BaseUpdater re-emits it there to mimic what Squirrel does natively. Losing it
-  // is not merely losing a confirmation, so the flag records a verified
-  // registration and nothing weaker: without the listener nothing could re-claim
-  // the flags after the grace period, and the guard would expire into a state a
-  // late hand-off could not recover from. It stops arming the watchdog instead.
-  try {
-    updateHandoffObserved = observeUpdateInstallHandoff(
-      require('electron').autoUpdater,
-      () => updateInstallQuit.noteHandoff()
-    );
-  } catch (error) {
-    updateHandoffObserved = false;
-    console.log(`[update] cannot observe the install hand-off: ${error?.message || error}`);
-  }
-  if (!updateHandoffObserved) console.log('[update] no install hand-off signal; quit recovery disabled');
-  autoUpdater.on('error', (error) => {
-    // Released before the busy guard below, deliberately: update-downloaded has
-    // already cleared appUpdateNativeBusy by the time an install can fail, so a
-    // rollback behind that guard would never run and the quit flags would stay
-    // stuck for the rest of the session.
-    const wasInstalling = updateInstallQuit.abort();
-    // Availability checks use the same provider but report through
-    // appUpdateLastError. Only a real download or install attempt owns installError.
-    if (!appUpdateNativeBusy && !wasInstalling) return;
-    appUpdateNativeBusy = false;
-    setNativeAppUpdateState({
-      phase: 'error',
-      progress: null,
-      error: error?.message || String(error || 'Update failed'),
-      // Where the attempt was single-use, a failed install also closed the in-app
-      // path: the controls below now offer the release page instead of a retry, and
-      // a generic "couldn't install" leaves that looking like the end of the road.
-      // A restart is what brings the retry back, so the message has to say so.
-      // `wasInstalling` is the part the helper cannot know: without it a check
-      // failure arriving after an earlier spent attempt borrows its explanation.
-      errorKind: wasInstalling
-        ? installFailureErrorKind({ spent: updateInstallQuit.isSpent() })
-        : null
-    });
-  });
-}
-
-async function checkAppUpdateProvider() {
-  if (!app.isPackaged) return checkLatestRelease(app.getVersion());
-  const checkedAt = new Date().toISOString();
-  configureNativeAppUpdater();
-  const result = await autoUpdater.checkForUpdates();
-  const availability = providerUpdateCheckAvailability(result, app.getVersion());
-  if (!availability.valid) {
-    return {
-      ok: false,
-      newer: false,
-      latest: null,
-      error: 'Update metadata missing or invalid',
-      errorKind: 'metadata',
-      checkedAt
-    };
-  }
-  return {
-    ok: true,
-    newer: availability.newer,
-    latest: availability.latest,
-    clearLatest: availability.clearLatest,
-    error: null,
-    errorKind: null,
-    checkedAt
-  };
-}
-
-function deriveAppUpdateState() {
-  const block = settings?.appUpdate || {};
-  const currentVersion = app.getVersion();
-  const latest = latestForCurrentVersion(block.lastKnownLatest || null, currentVersion);
-  const dismissedVersion = block.dismissedVersion || null;
-  const installSupport = appUpdateInstallSupport({ isPackaged: app.isPackaged, platform: process.platform, env: process.env });
-  const availability = deriveAppUpdateAvailability({
-    currentVersion,
-    latest,
-    dismissedVersion,
-    phase: appUpdateNativeState.phase,
-    downloadedVersion: appUpdateNativeState.version
-  });
-  return {
-    currentVersion,
-    latest,
-    releasesUrl: RELEASES_URL,
-    hasUpdate: availability.hasUpdate,
-    showUpdateNotice: availability.showUpdateNotice,
-    dismissedVersion,
-    lastCheckedAt: block.lastCheckedAt || null,
-    lastAttemptAt: appUpdateLastAttemptAt,
-    checking: appUpdateCheckInFlight,
-    lastError: appUpdateLastError?.message || null,
-    lastErrorKind: appUpdateLastError?.kind || null,
-    installSupported: installSupport.supported,
-    installSupportReason: installSupport.reason,
-    installPhase: appUpdateNativeState.phase,
-    installProgress: appUpdateNativeState.progress,
-    installVersion: appUpdateNativeState.version,
-    installError: appUpdateNativeState.error,
-    installErrorKind: appUpdateNativeState.errorKind || null,
-    downloaded: availability.downloaded,
-    // The hand-off window, straight from the state machine rather than inferred
-    // from a pair of booleans downstream: between the press and the installer
-    // taking over there is nothing else to tell the user.
-    installStarting: updateInstallQuit.isInstalling(),
-    // No further attempt is possible until a restart, so the action policy and the
-    // automatic downloader both have to stop offering one.
-    installRetryBlocked: updateInstallQuit.isSpent(),
-    // An install the guard is still trying to complete counts as busy: on macOS
-    // Squirrel can take tens of seconds, and leaving the control live for that long
-    // invites a second press the guard can only refuse.
-    installBusy: appUpdateNativeBusy
-      || updateInstallQuit.isInstalling()
-      || appUpdateNativeState.phase === 'checking'
-      || appUpdateNativeState.phase === 'downloading'
-  };
-}
-
-function restoreDismissedAppUpdate(version) {
-  const block = settings?.appUpdate || {};
-  if (!version || block.dismissedVersion !== version) return false;
-  settings.appUpdate = {
-    ...block,
-    dismissedVersion: null
-  };
-  saveSettings();
-  return true;
-}
-
-function sendAppUpdatePush() {
-  if (!mainWindow || mainWindow.isDestroyed()) return;
-  mainWindow.webContents.send('appUpdate:push', deriveAppUpdateState());
-}
-
-async function runAppUpdateCheck({ force = false, bypassCooldown = false } = {}) {
-  // An outstanding install owns the updater until the guard is idle again.
-  // electron-updater reports a failed check by emitting on the same global 'error'
-  // event an install failure arrives on -- checkForUpdates() emits there and
-  // rethrows -- and the handler below has nothing to tell them apart. Treating a
-  // check's failure as the install's would tear down the install, which is what the
-  // hourly check made an ordinary overlap on macOS, where an install is outstanding
-  // for as long as minutes.
-  //
-  // `isOutstanding` rather than `isInstalling`, so this covers a spent attempt too.
-  // Spent is not terminal: the bound is only where we stopped waiting, and a late
-  // hand-off still promotes it back to `handoff` and re-claims the flags. A check
-  // allowed to start in the meantime would then be in flight during a genuine
-  // hand-off, and its failure would release `skipForcedQuit` with the installer
-  // owning the exit -- the one outcome this whole path exists to prevent. Checking
-  // is worth less than that: after a spent attempt it can only find a version this
-  // process is already refusing to download.
-  if (updateInstallQuit.isOutstanding()) return deriveAppUpdateState();
-  if (appUpdateCheckPromise) {
-    if (force) sendAppUpdatePush();
-    const activeResult = await appUpdateCheckPromise;
-    if (force) {
-      appUpdateLastAttemptAt = activeResult?.checkedAt || new Date().toISOString();
-      appUpdateLastError = resolveAppUpdateCheckError(appUpdateLastError, activeResult, { force: true });
-      if (activeResult?.ok) {
-        if (activeResult.newer) restoreDismissedAppUpdate(activeResult.latest?.version);
-      }
-      sendAppUpdatePush();
-    }
-    return maybeDownloadAutomaticAppUpdate(deriveAppUpdateState());
-  }
-  const block = settings?.appUpdate || {};
-  if (!bypassCooldown && shouldSkipAppUpdateCheck({
-    force,
-    lastCheckedAt: block.lastCheckedAt,
-    latest: block.lastKnownLatest,
-    dismissedVersion: block.dismissedVersion,
-    currentVersion: app.getVersion()
-  })) {
-    return maybeDownloadAutomaticAppUpdate(deriveAppUpdateState());
-  }
-  const checkTask = (async () => {
-    appUpdateCheckInFlight = true;
-    appUpdateLastAttemptAt = new Date().toISOString();
-    if (force) sendAppUpdatePush();
-    let result;
-    try {
-      result = await checkAppUpdateProvider();
-      appUpdateLastAttemptAt = result.checkedAt || appUpdateLastAttemptAt;
-      if (result.ok) {
-        rememberSuccessfulAppUpdateCheck(result.latest, result.checkedAt, { clearLatest: result.clearLatest });
-        if (force && result.newer) restoreDismissedAppUpdate(result.latest?.version);
-      } else {
-        appUpdateLastError = resolveAppUpdateCheckError(appUpdateLastError, result, { force });
-        if (!force) console.warn('App update check failed:', result.error);
-      }
-    } catch (error) {
-      const classified = classifyAppUpdateError(error);
-      appUpdateLastError = resolveAppUpdateCheckError(appUpdateLastError, {
-        ok: false,
-        error: classified.message,
-        errorKind: classified.kind
-      }, { force });
-      if (!force) console.warn('App update check threw:', error);
-      return {
-        ok: false,
-        newer: false,
-        latest: null,
-        error: classified.message,
-        errorKind: classified.kind,
-        checkedAt: appUpdateLastAttemptAt
-      };
-    } finally {
-      appUpdateCheckInFlight = false;
-      sendAppUpdatePush();
-    }
-    return result;
-  })();
-  appUpdateCheckPromise = checkTask;
-  try {
-    await checkTask;
-  } finally {
-    if (appUpdateCheckPromise === checkTask) appUpdateCheckPromise = null;
-  }
-  return maybeDownloadAutomaticAppUpdate(deriveAppUpdateState());
-}
-
-async function maybeDownloadAutomaticAppUpdate(updateState) {
-  if (!shouldDownloadAutomaticAppUpdate({
-    automaticAppUpdates: settings?.automaticAppUpdates,
-    updateState
-  })) return updateState;
-  return downloadAndPrepareAppUpdate();
-}
-
-function maybeRunBackgroundUpdateCheck() {
-  runAppUpdateCheck({ force: false }).catch(() => {});
-}
-
-function scheduleStartupAppUpdateCheck() {
-  const timer = setTimeout(() => {
-    runAppUpdateCheck({ bypassCooldown: true }).catch(() => {});
-  }, APP_UPDATE_STARTUP_DELAY_MS);
-  timer.unref?.();
-}
-
-function startAppUpdateBackgroundChecks() {
-  if (appUpdateBackgroundTimer) return;
-  appUpdateBackgroundTimer = setInterval(maybeRunBackgroundUpdateCheck, 60 * 60 * 1000);
-  appUpdateBackgroundTimer.unref?.();
-  // A machine that slept overnight should not wait for the next hourly tick to
-  // notice a release. Both still go through the cooldown.
-  powerMonitor.on('resume', maybeRunBackgroundUpdateCheck);
-  powerMonitor.on('unlock-screen', maybeRunBackgroundUpdateCheck);
-}
-
-function dismissAppUpdateVersion(version) {
-  if (typeof version !== 'string' || !version) return deriveAppUpdateState();
-  settings.appUpdate = {
-    ...(settings.appUpdate || {}),
-    dismissedVersion: version
-  };
-  saveSettings();
-  sendAppUpdatePush();
-  return deriveAppUpdateState();
-}
-
-async function downloadAndPrepareAppUpdate() {
-  const support = appUpdateInstallSupport({ isPackaged: app.isPackaged, platform: process.platform, env: process.env });
-  if (!support.supported) {
-    setNativeAppUpdateState({ phase: 'error', error: support.reason || 'unsupported-platform', progress: null });
-    return deriveAppUpdateState();
-  }
-  // Same ownership rule as the check path, and one more: a spent attempt can never
-  // be installed by this process either, so re-entering the download lifecycle
-  // rebuilds MacUpdater's local proxy while the listener the first quitAndInstall()
-  // attached is still on the native updater. The renderer stops offering this and
-  // the automatic downloader stands down, but neither of those is the boundary --
-  // this is, and an IPC action queued before the attempt ended still arrives here.
-  //
-  // Every entry point uses the same rule, for the same reason (see
-  // runAppUpdateCheck): while the guard holds anything, nothing else drives the
-  // updater.
-  if (updateInstallQuit.isOutstanding()) return deriveAppUpdateState();
-  if (appUpdateCheckPromise) await appUpdateCheckPromise;
-  if (appUpdateNativeBusy) return deriveAppUpdateState();
-  const latest = settings?.appUpdate?.lastKnownLatest || null;
-  if (downloadedAppUpdateMatchesLatest({
-    phase: appUpdateNativeState.phase,
-    downloadedVersion: appUpdateNativeState.version,
-    latest
-  })) return deriveAppUpdateState();
-  configureNativeAppUpdater();
-  appUpdateNativeBusy = true;
-  setNativeAppUpdateState({ phase: 'checking', progress: null, error: null });
-  try {
-    const result = await autoUpdater.checkForUpdates();
-    const availability = providerUpdateCheckAvailability(result, app.getVersion());
-    if (!availability.valid) throw new Error('Update metadata missing or invalid');
-    const checkedAt = new Date().toISOString();
-    const latestFromCheck = rememberSuccessfulAppUpdateCheck(
-      availability.latest,
-      checkedAt,
-      { clearLatest: availability.clearLatest }
-    );
-    const version = latestFromCheck?.version || null;
-    if (!availability.newer || !version) {
-      appUpdateNativeBusy = false;
-      setNativeAppUpdateState({ phase: 'idle', version, progress: null, error: null });
-      return deriveAppUpdateState();
-    }
-    restoreDismissedAppUpdate(version);
-    setNativeAppUpdateState({ phase: 'downloading', version, progress: 0, error: null });
-    await autoUpdater.downloadUpdate();
-  } catch (error) {
-    appUpdateNativeBusy = false;
-    setNativeAppUpdateState({ phase: 'error', progress: null, error: error?.message || String(error) });
-  }
-  return deriveAppUpdateState();
-}
-
-async function installDownloadedAppUpdate() {
-  // The other half of the same rule. Refusing new operations during the install
-  // only holds the boundary if nothing was already running when it started, and a
-  // check begun a moment earlier would still be reporting on the shared event.
-  // Waiting rather than refusing, since this one is a button press: the checks
-  // below are read afterwards, when the update it is about to install is settled.
-  if (appUpdateCheckPromise) await appUpdateCheckPromise;
-  const latest = settings?.appUpdate?.lastKnownLatest || null;
-  if (!downloadedAppUpdateMatchesLatest({
-    phase: appUpdateNativeState.phase,
-    downloadedVersion: appUpdateNativeState.version,
-    latest
-  })) return deriveAppUpdateState();
-  // quitAndInstall goes through before-quit, and electron-updater owns the
-  // restart from there. Stand the forced exit down or the installer never runs.
-  // Refused while an earlier request is still outstanding, and permanently once an
-  // attempt is spent, so a second press can never stack install attempts.
-  if (!updateInstallQuit.request()) {
-    // Say so rather than leave a button that quietly does nothing: a spent attempt
-    // cannot be retried in this process at all.
-    if (updateInstallQuit.phase() === 'spent') {
-      setNativeAppUpdateState({
-        phase: 'error',
-        progress: null,
-        error: 'Update install was already attempted',
-        errorKind: 'attempt-spent'
-      });
-    }
-    return deriveAppUpdateState();
-  }
-  try {
-    // isSilent: skip the NSIS installer UI on Windows so the update feels seamless
-    // (per-user install needs no elevation); isForceRunAfter relaunches the app.
-    autoUpdater.quitAndInstall(true, true);
-  } catch (error) {
-    // The abort above ended the attempt this call had just made, so unlike the
-    // updater's own error handler there is nothing else this failure could belong
-    // to, and the same recovery applies.
-    updateInstallQuit.abort();
-    setNativeAppUpdateState({
-      phase: 'error',
-      progress: null,
-      error: error?.message || String(error || 'Update failed'),
-      errorKind: installFailureErrorKind({ spent: updateInstallQuit.isSpent() })
-    });
-  }
-  return deriveAppUpdateState();
-}
+// Upstream auto-updates (electron-updater / Javis603/token-monitor) are
+// intentionally removed in this fork.
 
 // The one URL the edge dock can ask for: the Codex reset forecast row is the
 // Limits page's row, and that row is a link to its source.
@@ -8425,7 +7937,7 @@ async function resolveSyncedPeriodForStats(stats, source, selection, { loadHisto
   const config = historyResolverOptions();
   const localDevice = stats.localFixedRangeRevision ? snapshotLocalDevices.get(stats)?.localDevice : null;
   const options = { weekStartsOn: SYNC_WEEK_STARTS_ON, now: Date.now() };
-  const { sessionTitlesEnabled, modelAliases, modelAliasGrouping } = settings || {};
+  const { modelAliases, modelAliasGrouping } = settings || {};
   const headers = config.secret ? { authorization: `Bearer ${config.secret}` } : {};
   const read = (deviceId, name, window, revision) => {
     if (config.hubMode === 'icloud') return config.icloudSync?.readFixedRange(deviceId, name, window, revision);
@@ -8460,8 +7972,7 @@ async function resolveSyncedPeriodForStats(stats, source, selection, { loadHisto
     periods: { [selection]: fixed.period },
     devices: fixed.devices.map(({ period, ...device }) => ({ ...device, periods: { [selection]: period } }))
   };
-  const visible = sessionTitlesEnabled === false || settings?.sessionTitlesEnabled === false
-    ? withoutSessionTitleStats(input) : input;
+  const visible = withoutSessionTitleStats(input);
   const projected = projectModelAliasStats(visible, modelAliases, { grouping: modelAliasGrouping });
   return {
     ...fixed,
@@ -8619,7 +8130,6 @@ app.whenReady().then(() => {
     }
   });
   void hydrateCodexManagedWorkspaceLabels();
-  if (settings.discordRpcEnabled) startDiscordRpc();
   rateCache = readRateCache();
   applyEffectiveRates();                 // use cache/defaults immediately, avoid first-paint gap
   refreshExchangeRates();                // non-blocking: only fetches when stale
@@ -8873,7 +8383,6 @@ app.whenReady().then(() => {
     const previousSettingsState = settings;
     const previousRuntimeSettings = JSON.parse(JSON.stringify(settings));
     const previousClients = settings.clients;
-    const previousDiscordRpcEnabled = settings.discordRpcEnabled;
     const previousShowTrayIcon = settings.showTrayIcon;
     const previousTrayMode = settings.trayMode;
     const previousHideAppIcon = settings.hideAppIcon;
@@ -8887,7 +8396,6 @@ app.whenReady().then(() => {
     const previousCompactTokenUnits = settings.compactTokenUnits;
     const previousLanguage = settings.language;
     const previousStartAtLogin = settings.startAtLogin;
-    const previousAutomaticAppUpdates = settings.automaticAppUpdates;
     const previousCustomModelPricing = JSON.stringify(settings.customModelPricing || []);
     const previousProxyKey = JSON.stringify([settings.proxyUrl || '', settings.noProxy || '']);
     const normalizedCurrency = patch.currency !== undefined ? normalizeCurrency(patch.currency, settings.currency) : normalizeCurrency(settings.currency);
@@ -8989,7 +8497,7 @@ app.whenReady().then(() => {
         : normalizeHubMode(settings.hubMode, 'local', process.platform),
       hubHostPort: patch.hubHostPort !== undefined ? normalizeHubPort(patch.hubHostPort, settings.hubHostPort) : settings.hubHostPort,
       hubHostSecret: patch.hubHostSecret !== undefined ? String(patch.hubHostSecret) : settings.hubHostSecret,
-      hubSyncSessionTitles: parseBoolean(patch.hubSyncSessionTitles ?? settings.hubSyncSessionTitles, false),
+      hubSyncSessionTitles: false,
       syncContentState: normalizeSyncContentState(settings.syncContentState),
       deviceId: (patch.deviceId !== undefined ? String(patch.deviceId).trim() : settings.deviceId) || defaultDeviceId(),
       clients: patch.clients !== undefined ? clientsCsvForSetting(patch.clients, '') : clientsCsvForSetting(settings.clients, DEFAULT_CLIENTS),
@@ -9075,7 +8583,7 @@ app.whenReady().then(() => {
       // `null` is a real value here (back to the automatic default), so the
       // patch is checked for presence rather than coalesced.
       edgeDockItems: normalizeEdgeDockItems('edgeDockItems' in (patch || {}) ? patch.edgeDockItems : settings.edgeDockItems),
-      discordRpcEnabled: patch.discordRpcEnabled ?? settings.discordRpcEnabled ?? false,
+      discordRpcEnabled: false,
       limitsEnabled: parseBoolean(patch.limitsEnabled ?? settings.limitsEnabled, true),
       // Sourced from settings only, never from the patch: subscriptions:save is
       // the one write path, because it knows whether this device owns the list
@@ -9119,7 +8627,7 @@ app.whenReady().then(() => {
       periodTabOrder: patch.periodTabOrder === undefined ? settings.periodTabOrder
         : fixedPeriodRangesApi.normalizePeriodTabOrder(patch.periodTabOrder),
       modelRankingMetric: normalizeRankingMetric(patch.modelRankingMetric ?? settings.modelRankingMetric),
-      sessionTitlesEnabled: parseBoolean(patch.sessionTitlesEnabled ?? settings.sessionTitlesEnabled, true),
+      sessionTitlesEnabled: false,
       sessionContextMetric: normalizeSessionContextMetric(patch.sessionContextMetric ?? settings.sessionContextMetric),
       historyEnabled: parseBoolean(patch.historyEnabled ?? settings.historyEnabled, false),
       projectsEnabled: parseBoolean(patch.projectsEnabled ?? settings.projectsEnabled, true),
@@ -9165,7 +8673,7 @@ app.whenReady().then(() => {
       currencyRates: patch.currencyRates !== undefined ? normalizeCurrencyOverrides(patch.currencyRates) : normalizeCurrencyOverrides(settings.currencyRates),
       language: patch.language !== undefined ? normalizeLanguageSetting(patch.language, settings.language) : normalizeLanguageSetting(settings.language),
       startAtLogin: loginItemEnabledHere() ? parseBoolean(patch.startAtLogin ?? settings.startAtLogin, false) : false,
-      automaticAppUpdates: parseBoolean(patch.automaticAppUpdates ?? settings.automaticAppUpdates, false),
+      automaticAppUpdates: false,
       // A hand-edited settings.json value the form would refuse is kept as-is
       // so the transport fails closed on it rather than silently going direct.
       proxyUrl: patch.proxyUrl !== undefined ? normalizeProxyUrl(patch.proxyUrl) : String(settings.proxyUrl || ''),
@@ -9220,20 +8728,8 @@ app.whenReady().then(() => {
       if (proxySettingChanged || sessionChanged) return queueLimitInvalidation({ all: true }, 'settings-change');
       return null;
     }).catch((error) => console.log(`[limits-runtime] proxy refresh failed: ${error.message}`));
-    if (settings.automaticAppUpdates && !previousAutomaticAppUpdates) {
-      runAppUpdateCheck({ bypassCooldown: true }).catch(() => {});
-    }
     if (patch.zoomFactor !== undefined) applyZoomFactor();
-    if (settings.discordRpcEnabled && !previousDiscordRpcEnabled) {
-      startDiscordRpc();
-      if (latestStats) updateDiscordRpcDisplay(latestStats);
-    }
-    else if (!settings.discordRpcEnabled && previousDiscordRpcEnabled) stopDiscordRpc();
-    else if (settings.discordRpcEnabled && (
-      settings.currency !== previousCurrency
-      || settings.compactTokenUnits !== previousCompactTokenUnits
-      || settings.language !== previousLanguage
-    ) && latestStats) updateDiscordRpcDisplay(latestStats);
+    stopDiscordRpc();
     applyWindowSettings();
     if (settings.dashboardWindowBehavior !== previousSettingsState.dashboardWindowBehavior) {
       applyDashboardWindowBehavior(dashboardWindow);
@@ -9562,41 +9058,11 @@ app.whenReady().then(() => {
     if (result.canceled || !result.filePaths[0]) return { ok: false, canceled: true };
     return { ok: true, dir: result.filePaths[0] };
   });
-  let reasonixSessionRead;
-  ipcMain.handle('session:listReasonix', async (event) => {
-    if (event.sender !== mainWindow?.webContents || !trackedClientSet(clientsCsvForSetting(settings?.clients)).has('reasonix')) return {};
-    const allTimeSince = settings.allTimeSince;
-    const todayKey = fixedPeriodRangesApi.localDayKey();
-    if (!reasonixSessionRead || reasonixSessionRead.allTimeSince !== allTimeSince || reasonixSessionRead.todayKey !== todayKey) {
-      const request = { allTimeSince, todayKey, promise: null };
-      request.promise = runSessionDetailWorker({ action: 'listReasonixSessions', allTimeSince }).finally(() => {
-        if (reasonixSessionRead === request) reasonixSessionRead = null;
-      });
-      reasonixSessionRead = request;
-    }
-    const sessions = await reasonixSessionRead.promise;
-    const { modelAliases, modelAliasGrouping, sessionTitlesEnabled } = settings;
-    return Object.fromEntries(Object.entries(sessions).map(([period, rows]) => [
-      period,
-      projectModelAliasSessions(latestStats || {}, sessionTitlesEnabled === false ? withoutSessionTitles(rows) : rows,
-        modelAliases, { grouping: modelAliasGrouping })
-    ]));
-  });
-  ipcMain.handle('session:getDetail', (_event, args) => {
-    const { client, sessionId, period, sessionCost, reasonixSessionRef, snapshotSource } = args || {};
-    if (snapshotSource != null && snapshotSource !== hubModeGeneration) return null;
-    return readSessionDetailForPlatform({
-      client, sessionId, period, sessionCost, reasonixSessionRef,
-      customScanPaths: client === 'codex' || client === 'antigravity'
-        ? { [client]: settings?.customScanPaths?.[client] } : undefined
-    }, {
-      lookupModelPricing, getPricingRevision: () => pricingFingerprint({ pricingPath: customPricingPath() })
-    });
-  });
   ipcMain.handle('stream:status', () => ({ connected: streamConnected, mode, ...(streamFailure || {}) }));
-  ipcMain.handle('serviceStatus:get', (_event, options) => serviceStatusClient.getServiceStatus({
-    force: Boolean(options?.force),
-    providerIds: Array.isArray(options?.providerIds) ? options.providerIds : null
+  ipcMain.handle('serviceStatus:get', () => ({
+    providers: [],
+    checkedAt: new Date().toISOString(),
+    disabled: true
   }));
   ipcMain.handle('codexResetForecast:get', (_event, options) => {
     if (settings?.codexResetForecastEnabled !== true) {
@@ -9732,11 +9198,18 @@ app.whenReady().then(() => {
   ipcMain.handle('mimo:setAccountEnabled', (_event, id, enabled) => setMimoManagedAccountEnabled(id, enabled));
   ipcMain.handle('mimo:removeAccount', async (_event, id) => removeMimoManagedAccount(id));
   ipcMain.handle('tokscale:getStatus', () => getTokscaleStatus());
-  ipcMain.handle('appUpdate:getState', () => deriveAppUpdateState());
-  ipcMain.handle('appUpdate:checkNow', () => runAppUpdateCheck({ force: true }));
-  ipcMain.handle('appUpdate:download', () => downloadAndPrepareAppUpdate());
-  ipcMain.handle('appUpdate:install', () => installDownloadedAppUpdate());
-  ipcMain.handle('appUpdate:dismiss', (_event, version) => dismissAppUpdateVersion(version));
+  const disabledAppUpdateState = () => ({
+    currentVersion: app.getVersion(),
+    hasUpdate: false,
+    checking: false,
+    downloaded: false,
+    disabled: true
+  });
+  ipcMain.handle('appUpdate:getState', disabledAppUpdateState);
+  ipcMain.handle('appUpdate:checkNow', disabledAppUpdateState);
+  ipcMain.handle('appUpdate:download', disabledAppUpdateState);
+  ipcMain.handle('appUpdate:install', disabledAppUpdateState);
+  ipcMain.handle('appUpdate:dismiss', disabledAppUpdateState);
   ipcMain.handle('cursor:loginManual', (_event, ...args) => cursorAccountService().loginManual(...args));
   ipcMain.handle('claude:accounts', () => claudeAccountService().accounts());
   ipcMain.handle('claude:saveWebAccount', (_event, values) => claudeAccountService().saveAccount(values));
@@ -9981,7 +9454,7 @@ app.whenReady().then(() => {
             historyRevision: JSON.stringify([settings.historyEnabled !== false, stats?.deviceHistoryRevision || statsHistoryRevision(stats)]),
             subscriptions: effectiveSubscriptions(),
             subscriptionContext: { date: subscriptionDisplay.todayString(), rates: { ...(effectiveRates || resolveEffectiveRates(rateCache?.rates || {}, settings?.currencyRates || {})) } },
-            preferences: { currency: settings.currency, locale: trayMenuLocale(), timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone, sessionTitlesEnabled: settings.sessionTitlesEnabled !== false, historyEnabled: settings.historyEnabled !== false, projectsEnabled: settings.projectsEnabled !== false }
+            preferences: { currency: settings.currency, locale: trayMenuLocale(), timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone, sessionTitlesEnabled: false, historyEnabled: settings.historyEnabled !== false, projectsEnabled: settings.projectsEnabled !== false }
           }),
           loadAllTime: ({ stats }) => {
             const complete = completeLocalSyncStats(stats);
@@ -10026,8 +9499,7 @@ app.whenReady().then(() => {
       console.warn(`[plugins] runtime failed to start: ${error.message}`);
     }
   }
-  scheduleStartupAppUpdateCheck();
-  startAppUpdateBackgroundChecks();
+  // Upstream auto-updates are disabled in this fork to prevent overwriting local customizations.
 });
 
 app.on('second-instance', () => {
@@ -10073,7 +9545,6 @@ app.on('before-quit', () => {
   workbuddyManagedAccountService?.cancelLogin();
   resetMacWidgetReloadThrottle();
   if (rateRefreshTimer) clearInterval(rateRefreshTimer);
-  if (appUpdateBackgroundTimer) clearInterval(appUpdateBackgroundTimer);
   stopTaskbarZOrderKeeper();
   unregisterWindowToggleShortcut();
   edgeDockController?.stop();

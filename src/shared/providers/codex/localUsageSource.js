@@ -146,7 +146,7 @@ function createLocalUsageSource(options = {}, deps = {}) {
       previous.thread = thread;
       previous.local = local;
       if (store.updateThread(hashAccountKey(context.accountId), thread.id, {
-        title: String(thread.name || '').trim(), turnEnded: thread.status?.type === 'idle'
+        turnEnded: thread.status?.type === 'idle'
       })) changed();
       // Normal idle completion is not failed recovery. A later active turn can
       // attach immediately even if this subscription only received its baseline.
@@ -264,8 +264,7 @@ function createLocalUsageSource(options = {}, deps = {}) {
       if (ended) resumeRetries.delete(params.threadId);
       if (store.updateThread(accountKey, params.threadId, { turnEnded: ended })) changed();
     } else if (message.method === 'thread/name/updated') {
-      entry.thread.name = params.threadName || '';
-      if (store.updateThread(accountKey, params.threadId, { title: entry.thread.name })) changed();
+      // Conversation titles are intentionally not stored.
     } else if (message.method === 'thread/environment/disconnected') {
       if (params.environmentId === entry.local.environmentId) {
         entry.disconnected = true;

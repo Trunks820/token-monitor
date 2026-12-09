@@ -284,11 +284,9 @@ const WINDOW_PRESENTATION_MENU_ITEMS = [
 
 const OPEN_VIEW_MENU_ITEMS = [
   ['home', 'views.home'],
-  ['project', 'views.project'],
-  ['session', 'views.session'],
-  ['limits', 'views.limits'],
-  ['trends', 'views.trends'],
-  ['status', 'views.status']
+  ['tool', 'views.tool'],
+  ['model', 'views.model'],
+  ['limits', 'views.limits']
 ];
 
 function buildTrayMenuTemplate(options = {}) {

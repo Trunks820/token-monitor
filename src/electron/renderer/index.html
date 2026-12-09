@@ -28,14 +28,6 @@
             <button id="monthPeriodTab" class="tab" data-period="month" data-period-slot="month" aria-haspopup="menu" aria-expanded="false">MONTH</button>
             <button class="tab" data-period="allTime" data-period-slot="allTime">TOTAL</button>
           </nav>
-          <!-- The subscriptions page asks a different time question — what it
-               costs a month, this year, to date — in the same place. -->
-          <nav id="subscriptionScopeTabs" class="tabs subscription-scope-tabs" aria-label="Spending range" data-i18n-aria-label="subscriptions.hero.scopeLabel">
-            <span class="tab-indicator" aria-hidden="true"></span>
-            <button class="tab" type="button" data-scope="month" aria-label="Monthly" data-i18n-aria-label="subscriptions.hero.scopeMonth">MONTH</button>
-            <button class="tab" type="button" data-scope="year" aria-label="This year" data-i18n-aria-label="subscriptions.hero.scopeYear">YEAR</button>
-            <button class="tab" type="button" data-scope="all" aria-label="All time" data-i18n-aria-label="subscriptions.hero.scopeAll">TOTAL</button>
-          </nav>
           <div id="monthPeriodMenu" class="view-switcher-menu period-menu hidden" popover="manual" role="menu" aria-labelledby="monthPeriodTab">
             <button class="view-switcher-menu-item" type="button" role="menuitemradio" data-fixed-period="month"><span class="view-switcher-menu-label" data-i18n="periodRange.month">This month</span></button>
             <button class="view-switcher-menu-item" type="button" role="menuitemradio" data-fixed-period="yesterday"><span class="view-switcher-menu-label" data-i18n="periodRange.yesterday">Yesterday</span></button>
@@ -79,51 +71,6 @@
                 </span>
                 <input id="startAtLoginInput" type="checkbox" aria-describedby="startupNote" />
                 <span id="startupNote" class="settings-note settings-item-desc" data-i18n="settings.startup.available">Available in packaged builds.</span>
-              </div>
-            </div>
-            <div class="settings-subgroup settings-page-card maintenance-section app-update-settings">
-              <div class="settings-group-header maintenance-header"><span data-i18n="settings.appUpdate.title">App Updates</span><span data-i18n="settings.appUpdate.source">GitHub releases</span></div>
-              <div class="settings-item app-update-version-row">
-                <span class="settings-item-text">
-                  <span class="settings-item-heading app-update-version-heading">
-                    <strong id="appUpdateInstalled" class="app-update-installed">—</strong>
-                    <span id="appUpdateLatest" class="cursor-status-pill app-update-status-pill" data-i18n="settings.common.notChecked">Not checked</span>
-                  </span>
-                  <span id="appUpdateCheckedAt" class="settings-item-desc"></span>
-                </span>
-                <span class="settings-actions app-update-actions">
-                  <button id="appUpdateCheckButton" type="button" data-i18n="settings.appUpdate.check">Check for updates</button>
-                  <button id="appUpdateViewReleaseButton" type="button" class="hidden" data-i18n="settings.appUpdate.viewRelease">View release</button>
-                </span>
-              </div>
-              <div id="automaticAppUpdatesRow" class="checkbox-label settings-item">
-                <span class="settings-item-text" data-reset-setting="automaticAppUpdates">
-                  <label for="automaticAppUpdatesInput" class="settings-item-title" data-i18n="settings.appUpdate.automatic">Download updates automatically</label>
-                </span>
-                <input id="automaticAppUpdatesInput" type="checkbox" aria-describedby="automaticAppUpdatesNote" />
-                <span id="automaticAppUpdatesNote" class="settings-note settings-item-desc" data-i18n="settings.appUpdate.automaticDescription">Download new versions in the background. You'll be prompted to restart when ready.</span>
-              </div>
-              <div id="appUpdateNotes" class="app-update-notes hidden">
-                <button id="appUpdateNotesToggle" class="app-update-notes-toggle" type="button" aria-expanded="false" aria-controls="appUpdateNotesDetails">
-                  <span class="settings-section-disclosure app-update-notes-disclosure" aria-hidden="true"></span>
-                  <span id="appUpdateNotesTitle">What's new</span>
-                </button>
-                <div id="appUpdateNotesDetails" class="app-update-notes-details hidden" inert>
-                  <div class="app-update-notes-content">
-                    <div id="appUpdateNotesBody" class="app-update-notes-body"></div>
-                  </div>
-                </div>
-              </div>
-              <div id="appUpdateMessage" class="tokscale-message"></div>
-            </div>
-            <div class="settings-subgroup settings-page-card">
-              <div class="settings-group-header"><span data-i18n="settings.integrations.title">Integrations</span></div>
-              <div class="checkbox-label settings-item">
-                <span class="settings-item-text" data-reset-setting="discordRpcEnabled">
-                  <label for="discordRpcInput" class="settings-item-title" data-i18n="settings.integrations.discord">Discord Rich Presence</label>
-                </span>
-                <input id="discordRpcInput" type="checkbox" aria-describedby="discordRpcDescription" />
-                <span id="discordRpcDescription" class="settings-item-desc" data-i18n="settings.integrations.discordDescription">Show today's tokens, cost, and most-used AI tool in your Discord activity.</span>
               </div>
             </div>
             <div id="advancedSettingsGroup" class="settings-subgroup settings-page-card advanced-settings">
@@ -1376,60 +1323,6 @@
             </div>
         </div>
 
-        <div class="settings-group settings-collapsible-group settings-subscriptions-group">
-          <button class="settings-section-toggle" type="button" data-settings-section="subscriptions" aria-expanded="false" aria-controls="subscriptionsSettingsDetails">
-            <span class="settings-section-heading"><span class="settings-section-icon settings-section-icon-subscriptions" aria-hidden="true"></span><span data-i18n="settings.subscriptions.title">Subscriptions</span></span>
-            <span class="settings-section-meta"><span id="subscriptionsSettingsSummary" class="settings-section-summary"></span><span class="settings-section-disclosure" aria-hidden="true"></span></span>
-          </button>
-          <div id="subscriptionsSettingsDetails" class="settings-section-details hidden">
-            <p id="subscriptionNote" class="settings-note" data-i18n="settings.subscriptions.note">Record what you actually pay for each AI account. Hover an account's plan label on the AI Tool Limits page to see what you recorded here.</p>
-            <!-- Writes go to the hub when one is configured, so unlike every
-                 other setting in this panel they can be refused. The message
-                 sits outside the add form because a delete can fail too, and
-                 the form is closed at that point. -->
-            <p id="subscriptionSyncError" class="settings-note subscription-sync-error hidden"></p>
-            <!-- Shown once, when this device joined a hub that already had a
-                 list: its own records are not in it, and dropping them silently
-                 is not ours to do. -->
-            <div id="subscriptionOrphanNotice" class="subscription-orphan-notice hidden">
-              <p id="subscriptionOrphanText" class="settings-note"></p>
-              <div class="subscription-orphan-actions">
-                <button id="subscriptionOrphanAdopt" data-icon="plus" type="button" class="subscription-orphan-adopt" data-i18n="settings.subscriptions.orphanAdopt">Add them to the shared list</button>
-                <button id="subscriptionOrphanDiscard" data-icon="trash" type="button" class="subscription-orphan-discard" data-i18n="settings.subscriptions.orphanDiscard">Discard</button>
-              </div>
-            </div>
-            <!-- The toolbar holds the add control, so the add editor (with its
-                 service picker) opens right under it; an edit opens the same
-                 editor beneath its row instead (positionSubscriptionEditor). -->
-            <div id="subscriptionAddForm" class="opencode-add-form subscription-add-form">
-              <div class="subscription-toolbar">
-                <button id="subscriptionAddToggle" class="opencode-add-summary" type="button" aria-expanded="false" aria-controls="subscriptionAddDetails">
-                  <svg class="add-icon" width="14" height="14" viewBox="0 0 14 14" fill="none">
-                    <path d="M7 1v12M1 7h12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
-                  </svg>
-                  <span data-i18n="settings.subscriptions.add">Add subscription</span>
-                </button>
-                <button id="subscriptionEndedToggle" data-icon="archive" type="button" class="subscription-tool is-end hidden" aria-pressed="false"></button>
-              </div>
-              <!-- The editor opens as a sheet over the window: positionSubscriptionEditor()
-                   moves it into #subscriptionSheet, outside the transformed settings
-                   panel, so the list behind it stays where it was. What it holds is
-                   the shared editor (subscriptionEditor.js), the same one the
-                   Dashboard's drawer opens. -->
-              <div id="subscriptionAddDetails" class="opencode-add-details accordion-animated-container subscription-sheet hidden" popover="manual" role="dialog" aria-modal="true" data-i18n-aria-label="settings.subscriptions.title" aria-label="Subscriptions" tabindex="-1">
-                <div class="subscription-sheet-grabber" aria-hidden="true"></div>
-                <div class="accordion-animation-inner subscription-add-body">
-                  <!-- The title bar's close button, on the first line of every step. -->
-                  <button id="subscriptionCloseEditor" type="button" class="icon-button subscription-close" aria-label="Close" data-i18n-aria-label="subscriptions.summary.close">×</button>
-                  <div id="subscriptionEditorHost" class="subscription-editor-host"></div>
-                </div>
-              </div>
-            </div>
-            <div id="subscriptionList" class="opencode-profile-list"></div>
-            <div id="subscriptionTotalRow" class="subscription-total hidden"></div>
-          </div>
-        </div>
-
         <div class="settings-group settings-collapsible-group settings-sync-group">
           <button class="settings-section-toggle" type="button" data-settings-section="sync" aria-expanded="false" aria-controls="syncSettingsDetails">
             <span class="settings-section-heading"><span class="settings-section-icon settings-section-icon-sync" aria-hidden="true"></span><span data-i18n="settings.sync.title">Multi-device Sync</span></span>
@@ -1585,7 +1478,7 @@
                     </div>
                     <div id="syncContentOptions" class="sync-content-options" hidden>
                       <label id="syncContentHostRow" class="settings-item checkbox-label sync-content-option" hidden><span class="settings-item-text"><span class="settings-item-title" data-i18n="settings.sync.content.hostPermission">Allow devices to sync session titles</span><span class="settings-item-desc" data-i18n="settings.sync.content.hostNote">Controls what this hub accepts. Each device chooses separately whether to send titles.</span></span><input id="syncContentHostPermission" class="settings-switch" type="checkbox" role="switch" /></label>
-                      <div class="settings-item checkbox-label sync-content-option">
+                      <div class="settings-item checkbox-label sync-content-option" hidden>
                         <div class="settings-item-text">
                           <span class="settings-help-heading"><label for="syncContentsessionTitles" class="settings-item-title" data-i18n="settings.sync.content.sessionTitles">Session titles</label><button id="syncContentTitleHelp" class="settings-help-trigger" type="button" aria-describedby="syncContentTitleHelpPopover" aria-expanded="false" aria-controls="syncContentTitleHelpPopover" data-i18n-aria-label="settings.sync.content.helpLabel" aria-label="How to enable title sync"><span aria-hidden="true">i</span></button></span>
                           <span id="syncContentTitleNote" class="settings-item-desc" data-i18n="settings.sync.content.titleNote">Let other devices display session titles.</span>
@@ -1628,8 +1521,6 @@
         <div id="pricingCatalogWarning" class="pricing-catalog-warning hidden" role="status"></div>
       </section>
 
-      <section id="subscriptionTotalPanel" class="total-panel subscription-total-panel hidden"></section>
-
       <div id="viewBackRow" class="view-back-row hidden">
         <button id="backHomeButton" type="button" class="back-home-button" aria-label="Back to Home" data-i18n-aria-label="views.backHome">
           <span class="back-home-icon" aria-hidden="true"></span>
@@ -1664,10 +1555,7 @@
       <section id="breakdown" class="breakdown"></section>
       <div id="session-detail-head" class="detail-head hidden"></div>
       <div id="session-detail" class="session-detail hidden"></div>
-      <section id="serviceStatusPanel" class="service-status-panel hidden"></section>
       <section id="limitsPanel" class="limits-panel hidden"></section>
-      <section id="trendsPanel" class="trends-panel hidden"></section>
-      <section id="subscriptionsPanel" class="subscriptions-panel hidden"></section>
       <div id="sessionToolFilter" class="session-tool-filter hidden" role="group">
         <button id="sessionToolPrevious" class="session-tool-scroll" type="button" disabled><span class="session-page-icon" aria-hidden="true"></span></button>
         <div id="sessionToolFilterItems" class="session-tool-filter-items"></div>
@@ -1692,15 +1580,9 @@
           <div id="liveTokenRateCardBody" class="live-rate-card live-token-rate-card-body" tabindex="-1"></div>
         </div>
         <div class="footer-update-actions">
-          <div id="appUpdatePill" class="update-pill hidden">
-            <button id="appUpdatePillAction" type="button" class="update-pill-action" data-status="available">
-              <svg class="update-pill-progress" viewBox="0 0 34 30" aria-hidden="true">
-                <path id="appUpdatePillProgress" class="update-pill-progress-bar" pathLength="100" d="M17 .5H27A6.5 6.5 0 0 1 33.5 7V23A6.5 6.5 0 0 1 27 29.5H7A6.5 6.5 0 0 1 .5 23V7A6.5 6.5 0 0 1 7 .5Z" />
-              </svg>
-              <span class="update-pill-icon" aria-hidden="true"></span>
-              <span class="update-pill-badge" aria-hidden="true"></span>
-            </button>
-          </div>
+          <button id="openDashboardButton" class="icon-button dashboard-launch-button" type="button" aria-label="Dashboard" data-i18n-aria-label="dashboard.menuLabel" data-i18n-title="dashboard.menuLabel" title="Dashboard">
+            <span class="dashboard-launch-icon" aria-hidden="true"></span>
+          </button>
           <span id="footerActionSlot">
             <span id="utilityActions" class="utility-actions">
               <button id="refreshButton" class="refresh-button" aria-label="Refresh"><span class="refresh-button-icon" aria-hidden="true"></span><span class="refresh-button-spinner" aria-hidden="true"></span></button>
@@ -1709,18 +1591,7 @@
           </span>
         </div>
       </footer>
-      <div id="appUpdatePopover" class="app-update-popover" popover="manual" role="dialog" aria-labelledby="appUpdatePopoverTitle">
-        <div class="app-update-popover-header">
-          <strong id="appUpdatePopoverTitle"></strong>
-          <span id="appUpdatePopoverSubtitle" class="app-update-popover-subtitle"></span>
-          <button id="appUpdatePopoverDismiss" type="button" class="app-update-popover-dismiss" data-i18n="settings.appUpdate.dismiss">Dismiss this version</button>
-        </div>
-        <div id="appUpdatePopoverBody" class="app-update-popover-body" tabindex="0"></div>
-      </div>
     </main>
-    <div id="subscriptionSheet" class="subscription-sheet-host">
-      <div class="subscription-sheet-scrim"></div>
-    </div>
     <div id="syncContentTitleHelpPopover" class="settings-help-popover" popover="auto" role="tooltip">
       <strong data-i18n="settings.sync.content.helpTitle">Enable title sync on the server</strong>
       <dl>

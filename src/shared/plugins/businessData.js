@@ -202,7 +202,7 @@ function sessionSources(stats, extras, query, opaque) {
   });
   const available = lifetime ? detailed > 0 : sources.length > 0 && periods === sources.length;
   incomplete ||= lifetime && available && detailed < sources.length;
-  return { contexts, titles: extras.preferences?.sessionTitlesEnabled !== false,
+  return { contexts, titles: false,
     availability: available ? 'available' : 'notCollected', redacted: false, incomplete };
 }
 function* sessionEntries(plan) {

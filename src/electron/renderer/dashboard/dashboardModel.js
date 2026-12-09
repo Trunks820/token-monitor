@@ -1129,7 +1129,7 @@
     const periodKey = options.periodKey || 'today';
     const selectedDeviceId = options.selectedDeviceId || 'all';
     const labels = options.labels || {};
-    const titlesHidden = options.settings?.sessionTitlesEnabled === false;
+    const titlesHidden = true;
     const nowMs = Number.isFinite(Number(options.nowMs)) ? Number(options.nowMs) : Date.now();
     const showContextUsed = options.settings?.sessionContextMetric !== 'remaining';
 
@@ -1211,14 +1211,14 @@
       const rawSessionId = String(session.sessionId || '').trim()
         || (key.startsWith(`${rawClient}:`) ? key.slice(rawClient.length + 1) : (key.startsWith(`${client}:`) ? key.slice(client.length + 1) : key));
       const sessionId = session.sessionId || key;
-      const title = rawTitle || projectLabel || sessionId;
+      const clientLabel = session.clientLabel || clientDisplayLabel(client);
+      const title = modelLabel || latestModel || clientLabel || '—';
       const matchedDevice = devId ? deviceLookup.get(devId) : null;
       const rawSrcKind = session?.sourceDevice?.deviceKind ? deviceKindApi?.normalizeDeviceKind?.(session.sourceDevice.deviceKind) : '';
       const deviceKind = matchedDevice?.deviceKind || (rawSrcKind === 'computer' ? 'desktop' : rawSrcKind) || '';
       const deviceName = matchedDevice?.name || String(session?.sourceDevice?.name || '').trim();
       const isLocalDevice = Boolean(matchedDevice?.isLocal || (stats?.localDeviceId && devId && devId === stats.localDeviceId));
 
-      const clientLabel = session.clientLabel || clientDisplayLabel(client);
       const color = clientColor(client);
       const archived = sessionLive?.isArchivedSession?.(session) === true;
       const backgroundReview = String(session.sessionKind || '').trim() === 'background-review';
@@ -1329,143 +1329,7 @@
     }
 
     /** @type {any[]} */
-    let entries;
-    if (sessionRowsApi?.groupSessionRows && groupInputs.length > 0) {
-      const groupedRows = sessionRowsApi.groupSessionRows(groupInputs, {
-        sortBy: 'recent',
-        subagents: {
-          countLabel: typeof labels.subagentCount === 'function' ? labels.subagentCount : undefined,
-          includeModelTooltip: false
-        },
-        backgroundReviews: {
-          label: labels.backgroundReviews || 'Codex Auto Review',
-          countLabel: typeof labels.backgroundReviewCount === 'function' ? labels.backgroundReviewCount : undefined
-        },
-        grokBot: {
-          label: labels.grokBot || 'Grok Bot',
-          countLabel: typeof labels.grokBotCount === 'function' ? labels.grokBotCount : undefined
-        }
-      });
-      entries = groupedRows.map((/** @type {any} */ grouped) => {
-        if (!grouped?.sessionGroup) {
-          return rawEntryByKey.get(grouped?.key) || null;
-        }
-        const members = (grouped.groupRows || [])
-          .map((/** @type {any} */ row) => {
-            const base = rawEntryByKey.get(row.key);
-            return base ? { ...base, groupRole: row.groupRole || 'member' } : null;
-          })
-          .filter(Boolean);
-        const mainMember = members[0];
-        if (!mainMember) return null;
-        const isSubagentGroup = grouped.subagentGroup === true;
-        /** @type {Record<string, number>} */
-        const aggModels = {};
-        for (const member of members) {
-          for (const [mKey, mVal] of Object.entries(member.models || {})) {
-            aggModels[mKey] = (aggModels[mKey] || 0) + Math.max(0, n(mVal));
-          }
-        }
-        const groupModelLabel = String(
-          grouped.modelLabel
-          || (sessionRowsApi?.sessionModelLabel ? sessionRowsApi.sessionModelLabel({
-            client: grouped.client || mainMember.client,
-            models: aggModels,
-            latestModel: mainMember.latestModel
-          }) : '')
-          || mainMember.modelLabel
-          || ''
-        );
-        const distinctProjects = new Set(
-          members.map((/** @type {any} */ m) => m.projectLabel).filter(Boolean)
-        );
-        const groupProjectLabel = isSubagentGroup
-          ? (mainMember.projectLabel || members.find((/** @type {any} */ m) => m.projectLabel)?.projectLabel || '')
-          : (distinctProjects.size === 1 ? Array.from(distinctProjects)[0] : '');
-
-        let groupSourceDevice = null;
-        let groupDeviceName = '';
-        let groupDeviceKind = '';
-        let groupIsLocalDevice = false;
-        let groupIsNativeLocal = false;
-        const groupSourcePeriodKey = mainMember.sourcePeriodKey || periodKey;
-        const groupResumedFromPriorPeriod = isSubagentGroup
-          && Boolean(mainMember.resumedFromPriorPeriod)
-          && members.every((/** @type {any} */ m) => m.resumedFromPriorPeriod === true);
-        const devIds = members.map((/** @type {any} */ m) => resolveOwnedSessionDeviceId(m, {
-          isNativeLocal: m.isNativeLocal,
-          localId,
-          synced
-        }));
-        const uniqueDevIds = new Set(devIds);
-        if (uniqueDevIds.size === 1 && devIds[0]) {
-          groupSourceDevice = mainMember.sourceDevice || null;
-          groupDeviceName = mainMember.deviceName || '';
-          groupDeviceKind = mainMember.deviceKind || '';
-          groupIsLocalDevice = Boolean(mainMember.isLocalDevice);
-          groupIsNativeLocal = Boolean(mainMember.isNativeLocal);
-        }
-
-        const aggActivityState = ['running', 'waiting'].find((st) => members.some((/** @type {any} */ m) => m.activityState === st))
-          || mainMember.activityState
-          || 'idle';
-        const groupSortTime = members.reduce((/** @type {number} */ mx, /** @type {any} */ m) => Math.max(mx, n(m.sortTime)), 0);
-        const groupLastUsedAt = groupSortTime > 0
-          ? new Date(groupSortTime).toISOString()
-          : (mainMember.lastUsedAt || '');
-        const groupKind = isSubagentGroup
-          ? 'subagents'
-          : (grouped.sessionGroup === 'cursor-grok-bot' ? 'grok-bot' : 'background-review');
-
-        return {
-          key: grouped.key,
-          sessionId: isSubagentGroup ? mainMember.sessionId : grouped.sessionGroup,
-          client: mainMember.client,
-          clientLabel: mainMember.clientLabel,
-          color: mainMember.color,
-          iconClass: mainMember.iconClass,
-          title: isSubagentGroup ? (mainMember.title || String(grouped.name || '')) : String(grouped.name || ''),
-          titled: isSubagentGroup ? Boolean(mainMember.titled) : true,
-          projectLabel: groupProjectLabel,
-          latestModel: mainMember.latestModel,
-          modelLabel: groupModelLabel,
-          models: aggModels,
-          reasoningEffort: isSubagentGroup ? mainMember.reasoningEffort : null,
-          totalTokens: Math.max(0, n(grouped.value)),
-          costUsd: Math.max(0, n(grouped.cost)),
-          unpricedTokens: Math.max(0, n(grouped.unpricedTokens)),
-          activityState: aggActivityState,
-          isActive: aggActivityState === 'running' || aggActivityState === 'waiting',
-          archived: members.every((/** @type {any} */ m) => m.archived === true),
-          resumedFromPriorPeriod: groupResumedFromPriorPeriod,
-          context: isSubagentGroup ? mainMember.context : null,
-          promptCache: isSubagentGroup ? mainMember.promptCache : null,
-          subagentCount: isSubagentGroup ? Math.max(0, n(grouped.subagentCount)) : 0,
-          isSubagent: false,
-          backgroundReview: groupKind === 'background-review',
-          grokBot: groupKind === 'grok-bot',
-          groupCount: members.length,
-          groupKind,
-          groupDetail: String(grouped.groupDetail || grouped.detail || ''),
-          sessionGroup: String(grouped.sessionGroup),
-          subagentGroup: isSubagentGroup,
-          groupRows: members,
-          sourceDevice: groupSourceDevice,
-          deviceName: groupDeviceName,
-          deviceKind: groupDeviceKind,
-          isLocalDevice: groupIsLocalDevice,
-          isNativeLocal: groupIsNativeLocal,
-          sourcePeriodKey: groupSourcePeriodKey,
-          snapshotId: stats?.snapshot?.id ?? null,
-          snapshotSource: stats?.snapshot?.source ?? null,
-          lastUsedAt: groupLastUsedAt,
-          sortTime: groupSortTime,
-          raw: mainMember.raw
-        };
-      }).filter(Boolean);
-    } else {
-      entries = rawEntries;
-    }
+    const entries = [...rawEntries];
 
     entries.sort((a, b) => {
       /** @param {any} s */

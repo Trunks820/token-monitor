@@ -1866,7 +1866,7 @@ function sessionsContainer(sessions, options = {}) {
     const key = sessionKey(session);
     const activityState = stateByKey.get(key) || 'idle';
     row.classList.toggle('is-running', activityState === 'running');
-    const name = session.title || session.projectLabel || String(session.sessionId || '').slice(0, 12) || '—';
+    const name = sessionRowsApi.sessionModelLabel(session) || clientLabel(session.client) || '—';
     const nameNode = el('span', 'edge-dock-session-name');
     // The row's tool, as the same mark the rest of the widget draws for it. A
     // mixed list has to name each row's client somewhere and the meta line has

@@ -41,6 +41,8 @@ const {
   mergePeriods,
   normalizeClientName,
   normalizePeriod,
+  stripSessionTextFromDeviceRecord,
+  stripSessionTextFromPeriod,
   UNATTRIBUTED_USAGE_CLIENT
 } = require('./usage');
 const { collectWslUsage: collectWslUsageImpl, emptyWslBundle, probeWslState: probeWslStateImpl } = require('./wslUsage');
@@ -70,7 +72,6 @@ const {
 } = require('./watchPolicy');
 const { createSessionActivityScheduler } = require('./sessionActivityScheduler');
 const { activityWatchSources, activityClientsForPath, comparablePath } = require('./sessionActivityWatch');
-const { readT3AntigravityContextStamp } = require('./t3/sessionMetadata');
 const { localDayKey, parseGraphResult, normalizeHistory, mergeHistories, mergeDailyMaps } = require('./history');
 const {
   graphFromDailyHistoryArchive, readDailyHistoryArchive, retainDailyHistory, retainLiveDailyHistory
@@ -82,7 +83,6 @@ const {
 const { lowerSubprocessPriority } = require('./subprocessPriority');
 const { ampCliAvailable, syncAmp } = require('./providers/amp/selfSync');
 const { antigravityDataPresent, createAntigravitySelfSync } = require('./providers/antigravity/selfSync');
-const { readRecentTurns: readRecentAntigravityTurns } = require('./providers/antigravity/sessionMetadata');
 const { ANTIGRAVITY_ACP_SOURCE_ID, discoverAntigravityAcpPaths, orcaUserDataDir } = require('./providers/antigravity/acpPaths');
 const { withCursorLifecycle } = require('./providers/cursor/lifecycle');
 const { createCursorSelfSync } = require('./providers/cursor/selfSync');
@@ -101,7 +101,6 @@ const { kimiWorkSessionsRoots } = require('./providers/kimi/sessionMetadata');
 const { sessionActivityProvidersFor, refreshSessionActivity } = require('./sessionActivityRegistry');
 const { isSessionActivityClient } = require('./sessionActivityProviders');
 const { normalizeReasoningEffort, isSessionReasoningEffortClient } = require('./sessionLive');
-const { readT3Activities } = require('./t3/sessionActivity');
 const { revokeT3SessionLinks, supportsT3SessionClient } = require('./t3/sessionIdentity');
 const { createProcessStartBatch } = require('./processStarts');
 const { catpawSourcesFingerprint } = require('./providers/catpaw/paths');
@@ -886,14 +885,10 @@ function propagateTodayProjects(today, periods, titleMetadata = {}) {
           else delete sources[key];
         }
       }
-      // The fresh scan's title is authoritative and replaces the anchor's, like
-      // the context pair below: a Cursor rename arrives only through this path
-      // on watch ticks, so gap-filling would leave derived periods showing the
-      // old name until the hourly full scan. An authoritative removal clears
-      // the anchor; a metadata miss or transient reader failure keeps it.
-      if (session.title) target.title = session.title;
-      else if (titleMetadata.scanTitleClears?.has(key)) delete target.title;
-      else if (titleMetadata.invalidatedTitleKeys?.has(key) && target.title === titleMetadata.t3Titles?.[key]) delete target.title;
+      // Conversation titles are intentionally never retained or propagated.
+      delete target.title;
+      delete target.sessionTitle;
+      delete target.session_title;
       if (session.sessionKind && !target.sessionKind) target.sessionKind = session.sessionKind;
       // Parent links are resolved per period: a parent's first rollout can fall
       // outside today's window while the month still holds it, so the fresh
@@ -968,25 +963,50 @@ function propagateTodayProjects(today, periods, titleMetadata = {}) {
   }
 }
 
-function projectRetainedAntigravityTurns(today, periods, turns) {
-  for (const [sessionId, turn] of turns) {
-    const key = `antigravity:${sessionId}`;
-    if (today.sessions?.[key]) continue;
-    for (const period of periods) {
-      const row = period?.sessions?.[key];
-      if (!row) continue;
-      const lastUsedAt = turn.inputAt > (Date.parse(row.lastUsedAt) || 0)
-        ? new Date(turn.inputAt).toISOString() : row.lastUsedAt;
-      period.sessions[key] = { ...row, lastUsedAt, turnEnded: turn.turnEnded };
-    }
-  }
+// Yesterday is a closed day: it takes a session's current project and links,
+// while its times, context and turn state stay those of that day.
+const PAST_DAY_IDENTITY_FIELDS = Object.freeze([
+  'projectId', 'projectLabel', 'sessionKind', 'nativeSessionId', 't3ThreadId', 'parentSessionId', 'parentClient', 't3ParentLink'
+]);
+
+function stripSessionTextFromPeriodMap(periods) {
+  if (!periods || typeof periods !== 'object') return periods;
+  return Object.fromEntries(Object.entries(periods).map(([key, period]) => [
+    key,
+    period && typeof period === 'object' ? stripSessionTextFromPeriod(period, { preserveSessionTitles: false }) : period
+  ]));
 }
 
-// Yesterday is a closed day: it takes a session's current title, project and
-// links, but its times, context and turn state stay those of that day.
-const PAST_DAY_IDENTITY_FIELDS = Object.freeze([
-  'title', 'projectId', 'projectLabel', 'sessionKind', 'nativeSessionId', 't3ThreadId', 'parentSessionId', 'parentClient', 't3ParentLink'
-]);
+function stripSessionTextFromSessionMap(sessions) {
+  if (!sessions || typeof sessions !== 'object') return sessions;
+  return stripSessionTextFromPeriod({ sessions }, { preserveSessionTitles: false }).sessions;
+}
+
+function stripSessionTextFromNativeSessions(nativeSessions) {
+  if (!nativeSessions || typeof nativeSessions !== 'object') return nativeSessions;
+  return Object.fromEntries(Object.entries(nativeSessions).map(([key, map]) => [
+    key,
+    stripSessionTextFromSessionMap(map)
+  ]));
+}
+
+function stripSessionTextFromSummary(summary) {
+  if (!summary || typeof summary !== 'object') return summary;
+  const stripped = stripSessionTextFromDeviceRecord(summary, { preserveSessionTitles: false });
+  if (stripped.nativeRanges && typeof stripped.nativeRanges === 'object') {
+    stripped.nativeRanges = stripSessionTextFromPeriodMap(stripped.nativeRanges);
+  }
+  if (stripped.nativeRangeDays && typeof stripped.nativeRangeDays === 'object') {
+    stripped.nativeRangeDays = stripSessionTextFromPeriodMap(stripped.nativeRangeDays);
+  }
+  if (stripped.dailySessionPeriods && typeof stripped.dailySessionPeriods === 'object') {
+    stripped.dailySessionPeriods = stripSessionTextFromPeriodMap(stripped.dailySessionPeriods);
+  }
+  if (stripped.nativeSessions && typeof stripped.nativeSessions === 'object') {
+    stripped.nativeSessions = stripSessionTextFromNativeSessions(stripped.nativeSessions);
+  }
+  return stripped;
+}
 
 function propagateIdentity(source, periods, titleMetadata) {
   const scratch = Object.fromEntries(Object.entries(periods).map(([name, period]) => [name, {
@@ -1313,17 +1333,22 @@ async function collectUsageOnce(options) {
   const cursorSnapshot = options.cursorSnapshot;
   const withoutCursor = (value) => normalizeClientsCsv(value).split(',').filter(client => client !== 'cursor').join(',');
   const cursorReports = new WeakMap();
+  const stripBundle = (bundle, partitions) => {
+    const period = stripSessionTextFromPeriod(bundle.period, { preserveSessionTitles: false });
+    if (!partitions) return { period };
+    return { period, byClient: stripSessionTextFromPeriodMap(bundle.byClient) };
+  };
   const extractScanBundle = (json, { partitions = true } = {}) => {
     const cursor = cursorReports.get(json);
-    if (!cursor) return extractUsageBundleFromTokscale(json, { partitions });
+    if (!cursor) return stripBundle(extractUsageBundleFromTokscale(json, { partitions }), partitions);
     const native = extractUsageBundleFromTokscale(json.native, { partitions });
     const remote = extractUsageBundleFromTokscale(cursor, { partitions });
-    if (!partitions) return { period: mergePeriods(native.period, remote.period) };
+    if (!partitions) return { period: stripSessionTextFromPeriod(mergePeriods(native.period, remote.period), { preserveSessionTitles: false }) };
     const byClient = { ...native.byClient };
     for (const [client, period] of Object.entries(remote.byClient)) {
       byClient[client] = byClient[client] ? mergePeriods(byClient[client], period) : period;
     }
-    return { period: mergePeriods(native.period, remote.period), byClient };
+    return stripBundle({ period: mergePeriods(native.period, remote.period), byClient }, true);
   };
   const runTokscaleScan = options.runTokscale || ((input) => runTokscale({
     ...input,
@@ -1337,13 +1362,6 @@ async function collectUsageOnce(options) {
   const scanTitleClears = new Set();
   const finishScanJson = (json, period, includesCursor, cursorReport = cursorSnapshot?.[period]) => {
     applyTokscaleSessionMetadata(json, { resolveProjects: projectsEnabled });
-    if (period === 'today') {
-      for (const session of Array.isArray(json?.sessions) ? json.sessions : []) {
-        if (session?.client === 'pi' && session.sessionId && session.title === '') {
-          scanTitleClears.add(`pi:${session.sessionId}`);
-        }
-      }
-    }
     if (!includesCursor) return json;
     const combined = { native: json };
     cursorReports.set(combined, cursorReport);
@@ -1475,7 +1493,6 @@ async function collectUsageOnce(options) {
   // each range. Watch ticks reuse the anchor's past part: those days are over.
   let nativeDays = null;
   let nativePastRanges = null;
-  let retainedAntigravityTurns;
   let dailyHistoryLiveDays = options.dailyHistoryLiveDays;
   let todayPartitions = null;
   let scannedAntigravityToday;
@@ -1666,11 +1683,7 @@ async function collectUsageOnce(options) {
       if (upgradeIdentities) {
         applySessionIdentities({ month, allTime }, options.homeDir || os.homedir(), { ...localSessionMetadataDeps, deferT3SessionParents: true });
       }
-      propagateTodayProjects(today, { month, allTime }, { ...localSessionMetadataDeps, t3Titles: anchor.t3Titles, scanTitleClears });
-      if (trackedClientSet.has('antigravity')) {
-        retainedAntigravityTurns = readRecentAntigravityTurns(options.homeDir || os.homedir(), localSessionMetadataDeps, collectedAt.getTime());
-        projectRetainedAntigravityTurns(today, [month, allTime], retainedAntigravityTurns);
-      }
+      propagateTodayProjects(today, { month, allTime }, { ...localSessionMetadataDeps, t3Titles: {}, scanTitleClears });
       // A delegated child may be new today while its idle parent exists only in
       // the broader anchor. Resolve app links without re-reading transcripts.
       const targets = upgradeIdentities
@@ -1931,12 +1944,8 @@ async function collectUsageOnce(options) {
       allTimeSince,
       wslAllTime: wslBundle.allTime,
       codexDotsUsage,
-      titleMetadata: { ...localSessionMetadataDeps, t3Titles: anchor?.t3Titles, scanTitleClears }
+      titleMetadata: { ...localSessionMetadataDeps, t3Titles: {}, scanTitleClears }
     }) : null;
-  if (nativeRangeSnapshot && retainedAntigravityTurns) {
-    const { yesterday, ...current } = nativeRangeSnapshot.nativeRanges;
-    projectRetainedAntigravityTurns(today, Object.values(current), retainedAntigravityTurns);
-  }
 
   // One filesystem probe per tick, shared by the legacy status and the health
   // record below. Probing twice cost a second pass over every client's roots —
@@ -2006,17 +2015,6 @@ async function collectUsageOnce(options) {
   // would resurrect its contribution after a native rollout takes precedence.
   if (codexLocalView) summary.codexLocalSessionKeys = codexLocalView.sessionKeys;
   if (typeof options.onAnchorComputed === 'function') {
-    // Reuse the existing catalog-title ledger (historically named t3Titles)
-    // for summary overrides too. Provenance never enters published rows.
-    const t3Titles = { ...localSessionMetadataDeps.t3Titles };
-    for (const key of localSessionMetadataDeps.invalidatedTitleKeys) t3Titles[key] = null;
-    for (const [key, meta] of localSessionMetadataDeps.metadataCache) {
-      if (meta.t3Title || meta.catalogTitle) t3Titles[key] = meta.t3Title || meta.catalogTitle;
-    }
-    const catalogTitleSources = { ...localSessionMetadataDeps.catalogTitleSources };
-    for (const [key, meta] of localSessionMetadataDeps.metadataCache) {
-      if (meta.catalogTitleSource) catalogTitleSources[key] = meta.catalogTitleSource;
-    }
     const catalogProjects = localSessionMetadataDeps.catalogProjects;
     for (const period of ['today', 'month', 'allTime']) {
       for (const [key, id] of Object.entries(catalogProjects[period])) {
@@ -2024,27 +2022,35 @@ async function collectUsageOnce(options) {
         if (label) catalogProjects.labels[id] = label;
       }
     }
+    const cleanWindowsPeriods = {
+      today: stripSessionTextFromPeriod(windowsPeriods.today, { preserveSessionTitles: false }),
+      month: stripSessionTextFromPeriod(windowsPeriods.month, { preserveSessionTitles: false }),
+      allTime: stripSessionTextFromPeriod(windowsPeriods.allTime, { preserveSessionTitles: false })
+    };
+    const cleanTodayPartitions = stripSessionTextFromPeriodMap(todayPartitions);
+    const cleanNativePastRanges = nativePastRanges
+      ? {
+        ...nativePastRanges,
+        ...(nativePastRanges.ranges ? { ranges: stripSessionTextFromPeriodMap(nativePastRanges.ranges) } : {}),
+        codexDotsUsage: codexLocalView ? codexDotsUsage : undefined
+      }
+      : undefined;
     options.onAnchorComputed({
       sessionIdentityVersion: sessionIdentitiesComplete ? SESSION_IDENTITY_VERSION : (anchor?.sessionIdentityVersion || 1),
-      windowsPeriods,
-      todayPartitions,
-      ...(scannedAntigravityToday ? { scannedAntigravityToday } : {}),
-      t3Titles,
-      catalogTitleSources,
+      windowsPeriods: cleanWindowsPeriods,
+      todayPartitions: cleanTodayPartitions,
+      ...(scannedAntigravityToday ? { scannedAntigravityToday: stripSessionTextFromPeriod(scannedAntigravityToday, { preserveSessionTitles: false }) } : {}),
+      t3Titles: {},
+      catalogTitleSources: {},
       revokedT3ThreadKeys: [...localSessionMetadataDeps.revokedT3ThreadKeys],
       changedT3ThreadKeys: [...changedT3ThreadKeys],
       catalogProjects,
       wslBundle,
       wslStatus,
-      ...(nativePastRanges ? {
-        // A cold seed cannot check the Dots ledger. Record whether this
-        // observation included Dots, leaving it unknown if the ledger was
-        // hidden or could not be read.
-        nativePastRanges: { ...nativePastRanges, codexDotsUsage: codexLocalView ? codexDotsUsage : undefined }
-      } : {}),
-      ...(summary.nativeSessions ? { nativeSessions: summary.nativeSessions } : {}),
+      ...(cleanNativePastRanges ? { nativePastRanges: cleanNativePastRanges } : {}),
+      ...(summary.nativeSessions ? { nativeSessions: stripSessionTextFromNativeSessions(summary.nativeSessions) } : {}),
       ...(summary.nativeProjects ? { nativeProjects: summary.nativeProjects } : {}),
-      ...(options.dailySessionSyncEnabled === true && nativeDays ? { dailySessionPastDays: nativeDays } : {})
+      ...(options.dailySessionSyncEnabled === true && nativeDays ? { dailySessionPastDays: stripSessionTextFromPeriodMap(nativeDays) } : {})
     });
   }
   assertCollectionCalendar();
@@ -2114,16 +2120,14 @@ async function collectUsageOnce(options) {
   // Activity is observed after scans; it must not re-date their accounting
   // snapshot if that read crosses midnight. Observations retain their own clock.
   assertCollectionCalendar();
-  const result = require('./sessionActivityProjection').materializeActivity(activitySummary);
+  const result = stripSessionTextFromSummary(require('./sessionActivityProjection').materializeActivity(activitySummary));
   return result.updatedAt === summary.updatedAt ? result : { ...result, updatedAt: summary.updatedAt };
 }
 
-function activityReadOptions(options, extras, providers) {
+function activityReadOptions(options, extras) {
   const base = { ...options.sessionMetadataDeps, ...extras };
   const readProcessStarts = createProcessStartBatch(base.readProcessStarts);
-  const shared = { ...base, readProcessStarts };
-  const drivers = [...new Set(providers.map((entry) => entry.t3Driver).filter(Boolean))];
-  return { ...shared, ...(drivers.length ? { t3Activity: readT3Activities(shared, drivers) } : {}) };
+  return { ...base, readProcessStarts };
 }
 
 // Whether each tracked client has at least one data directory on disk. Takes
@@ -2335,7 +2339,7 @@ function copyAntigravityUsage(period) {
 function antigravityMetadataStamp(summary) {
   return JSON.stringify(['today', 'month', 'allTime'].map(period =>
     Object.entries(summary[period].sessions).filter(([, row]) => row.client === 'antigravity')
-      .map(([key, row]) => [key, row.title, row.projectId, row.projectLabel, row.lastUsedAt, row.turnEnded,
+      .map(([key, row]) => [key, row.projectId, row.projectLabel, row.lastUsedAt, row.turnEnded,
         row.parentSessionId, row.parentClient, row.t3ThreadId, row.t3ParentLink, row.contextTokens, row.contextWindow])));
 }
 
@@ -2807,24 +2811,30 @@ function startCollector(options) {
         ...sourceOptions
       });
       if (trust) {
+        const cleanNativePastRanges = saved.nativePastRanges && typeof saved.nativePastRanges === 'object'
+          ? {
+            ...saved.nativePastRanges,
+            ...(saved.nativePastRanges.ranges ? { ranges: stripSessionTextFromPeriodMap(saved.nativePastRanges.ranges) } : {})
+          }
+          : null;
         anchor = {
           dateKey: saved.dateKey,
           calendarKey: saved.calendarKey,
           sessionIdentityVersion: saved.sessionIdentityVersion,
-          // Normalize persisted periods once at the disk boundary so warm ticks
-          // and downstream archive replay never see legacy aliases or missing maps.
-          today: normalizePeriod(saved.today, { projectsEnabled: options.projectsEnabled }),
-          month: normalizePeriod(saved.month, { projectsEnabled: options.projectsEnabled }),
-          allTime: normalizePeriod(saved.allTime, { projectsEnabled: options.projectsEnabled }),
-          t3Titles: saved.t3Titles,
-          todayT3Titles: saved.todayT3Titles,
-          catalogTitleSources: saved.catalogTitleSources,
+          // Normalize persisted periods once at the disk boundary and strip any
+          // legacy conversation titles so warm ticks never revive them.
+          today: stripSessionTextFromPeriod(normalizePeriod(saved.today, { projectsEnabled: options.projectsEnabled }), { preserveSessionTitles: false }),
+          month: stripSessionTextFromPeriod(normalizePeriod(saved.month, { projectsEnabled: options.projectsEnabled }), { preserveSessionTitles: false }),
+          allTime: stripSessionTextFromPeriod(normalizePeriod(saved.allTime, { projectsEnabled: options.projectsEnabled }), { preserveSessionTitles: false }),
+          t3Titles: {},
+          todayT3Titles: {},
+          catalogTitleSources: {},
           catalogProjects: saved.catalogProjects,
           ...(typeof saved.cursorSnapshotKey === 'string' ? { cursorSnapshotKey: saved.cursorSnapshotKey } : {}),
-          ...(saved.nativePastRanges && typeof saved.nativePastRanges === 'object' ? { nativePastRanges: saved.nativePastRanges } : {}),
+          ...(cleanNativePastRanges ? { nativePastRanges: cleanNativePastRanges } : {}),
           ...(options.dailySessionSyncEnabled === true && saved.dailySessionPastDays
             && typeof saved.dailySessionPastDays === 'object' && !Array.isArray(saved.dailySessionPastDays)
-            ? { dailySessionPastDays: saved.dailySessionPastDays } : {}),
+            ? { dailySessionPastDays: stripSessionTextFromPeriodMap(saved.dailySessionPastDays) } : {}),
           // Per-client partitions are deliberately rebuilt by the first
           // anchored all-client tick after restart. Persisted partitions
           // could be stale for clients that changed while the app was down.
@@ -2882,16 +2892,16 @@ function startCollector(options) {
         calendarKey: anchor.calendarKey,
         sessionIdentityVersion: anchor.sessionIdentityVersion,
         cursorAutoModelVersion: 1,
-        today: anchor.today,
-        month: anchor.month,
-        allTime: anchor.allTime,
-        t3Titles: anchor.t3Titles,
-        todayT3Titles: anchor.todayT3Titles,
-        catalogTitleSources: anchor.catalogTitleSources,
+        today: stripSessionTextFromPeriod(anchor.today, { preserveSessionTitles: false }),
+        month: stripSessionTextFromPeriod(anchor.month, { preserveSessionTitles: false }),
+        allTime: stripSessionTextFromPeriod(anchor.allTime, { preserveSessionTitles: false }),
+        t3Titles: {},
+        todayT3Titles: {},
+        catalogTitleSources: {},
         catalogProjects: anchor.catalogProjects,
         wslBundle: wslAnchor,
         wslStatus: wslStatusAnchor,
-        ...(anchor.nativeSessions ? { nativeSessions: anchor.nativeSessions } : {}),
+        ...(anchor.nativeSessions ? { nativeSessions: stripSessionTextFromNativeSessions(anchor.nativeSessions) } : {}),
         ...(anchor.nativeProjects ? { nativeProjects: anchor.nativeProjects } : {}),
         ...(anchor.cursorSnapshotKey ? { cursorSnapshotKey: anchor.cursorSnapshotKey } : {}),
         // Watch ticks after a restart reuse the anchor; without its past days
@@ -3295,10 +3305,10 @@ function startCollector(options) {
         // Keep the rolling per-client today partitions fresh for targeted
         // watch ticks. WSL stays independently frozen between interval ticks.
         if (captured.todayPartitions) anchor.todayPartitions = captured.todayPartitions;
-        const titlesChanged = JSON.stringify(anchor.todayT3Titles || anchor.t3Titles || {}) !== JSON.stringify(captured.t3Titles);
         const projectsChanged = JSON.stringify(anchor.catalogProjects || {}) !== JSON.stringify(captured.catalogProjects || {});
-        const sourcesChanged = JSON.stringify(anchor.catalogTitleSources || {}) !== JSON.stringify(captured.catalogTitleSources || {});
-        anchor.catalogTitleSources = captured.catalogTitleSources;
+        anchor.t3Titles = {};
+        anchor.todayT3Titles = {};
+        anchor.catalogTitleSources = {};
         if (projectsChanged) {
           for (const [key, session] of Object.entries(summary.today.sessions || {})) {
             for (const period of ['today', 'month', 'allTime']) {
@@ -3316,31 +3326,13 @@ function startCollector(options) {
           }
           anchor.catalogProjects = captured.catalogProjects;
         }
-        if (titlesChanged) {
-          // Only labels move: the exact usage baseline and full-scan time stay
-          // frozen. This also keeps cold-start previews at the latest title.
-          for (const [key, title] of Object.entries(captured.t3Titles || {})) {
-            for (const period of ['today', 'month', 'allTime']) {
-              const session = anchor[period]?.sessions?.[key];
-              if (!session) continue;
-              if (title) session.title = title;
-              else if (session.title === anchor.t3Titles?.[key]) {
-                const fallback = summary[period]?.sessions?.[key]?.title;
-                if (fallback) session.title = fallback;
-                else delete session.title;
-              }
-            }
-          }
-          anchor.t3Titles = captured.t3Titles;
-        }
-        anchor.todayT3Titles = captured.t3Titles;
         if (captured.nativeSessions) anchor.nativeSessions = captured.nativeSessions;
         if (captured.nativeProjects) anchor.nativeProjects = captured.nativeProjects;
         if (refreshWsl) {
           wslAnchor = captured.wslBundle;
           wslStatusAnchor = captured.wslStatus || null;
         }
-        anchorChanged = titlesChanged || projectsChanged || sourcesChanged || identitiesUpgraded
+        anchorChanged = projectsChanged || identitiesUpgraded
           || revokedLinks.length > 0 || changedLinks.length > 0;
       }
       if (catalogOnly && !anchorChanged && antigravityMetadata === publishedAntigravityMetadata) return true;
@@ -3827,14 +3819,6 @@ function startCollector(options) {
     watchedCodexHomes = JSON.stringify(watchOptions.codexHomes);
     const directoryKey = JSON.stringify([dirs, activitySources, watchOptions.senpiSources, watchedCodexHomes, [...qoderMigrationFiles]]);
     if (directoryKey === watchedDirectoryKey) return;
-    const t3ContextFiles = new Map();
-    const t3ContextStamps = new Map();
-    for (const source of activitySources) {
-      if (path.basename(source.target) !== 'statev2.sqlite' || !source.clients.includes('antigravity')) continue;
-      t3ContextFiles.set(comparablePath(source.target), source.target);
-      t3ContextFiles.set(comparablePath(`${source.target}-wal`), source.target);
-      t3ContextStamps.set(source.target, readT3AntigravityContextStamp(source.target, options.sessionMetadataDeps));
-    }
     // Initial adds are suppressed, so remember an existing exporter name
     // before the first event arrives. It may be an unlink.
     copilotExporter?.rememberExistingAlias();
@@ -3871,16 +3855,6 @@ function startCollector(options) {
       const activityClients = activityClientsForPath(filePath, activitySources);
       if (activityClients.length || eventClients.some(isSessionActivityClient)) {
         activityScheduler?.request();
-      }
-      // T3 also writes activity and other providers to this database. Refresh
-      // Antigravity usage metadata only when its context projection changes.
-      const contextFile = t3ContextFiles.get(eventPath);
-      if (contextFile) {
-        const stamp = readT3AntigravityContextStamp(contextFile, options.sessionMetadataDeps);
-        if (stamp !== undefined && stamp !== t3ContextStamps.get(contextFile)) {
-          t3ContextStamps.set(contextFile, stamp);
-          if (!eventClients.includes('antigravity')) eventClients.push('antigravity');
-        }
       }
       // The read-only T3 reader can recreate -shm itself. Neither it nor other
       // activity-only writes are token usage, so they cannot request a scan.
