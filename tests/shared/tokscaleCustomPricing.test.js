@@ -7,6 +7,7 @@ const os = require('node:os');
 const path = require('node:path');
 
 const {
+  BUILTIN_PRICING_FALLBACKS,
   normalizeCustomPricingSetting,
   buildTokscaleModels,
   mergeManaged,
@@ -224,4 +225,46 @@ test('cache-write rates round-trip with zero distinct from unset and reject inva
     applyCustomPricing([], { pricingPath, sidecarPath });
     assert.deepEqual(JSON.parse(fs.readFileSync(pricingPath, 'utf8')).models, {});
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('applyCustomPricing fallbackEntries yield to user settings and hand-authored entries', () => {
+  const dir = tmpDir();
+  try {
+    const pricingPath = path.join(dir, 'custom-pricing.json');
+    const sidecarPath = path.join(dir, 'sidecar.json');
+    fs.writeFileSync(pricingPath, JSON.stringify({
+      models: {
+        'deepseek-flash': { input_cost_per_million_tokens: 9, output_cost_per_million_tokens: 18 }
+      }
+    }));
+
+    applyCustomPricing(
+      [{ modelId: 'deepseek/deepseek-v4.1-flash', inputPerM: 0, outputPerM: 0, cacheReadPerM: 0 }],
+      { pricingPath, sidecarPath, fallbackEntries: BUILTIN_PRICING_FALLBACKS }
+    );
+
+    const written = JSON.parse(fs.readFileSync(pricingPath, 'utf8')).models;
+    // User setting wins over built-in fallback
+    assert.deepEqual(written['deepseek/deepseek-v4.1-flash'], {
+      input_cost_per_million_tokens: 0,
+      output_cost_per_million_tokens: 0,
+      cache_read_input_token_cost_per_million_tokens: 0
+    });
+    // Hand-authored entry in custom-pricing.json wins over built-in fallback
+    assert.deepEqual(written['deepseek-flash'], {
+      input_cost_per_million_tokens: 9,
+      output_cost_per_million_tokens: 18
+    });
+    // Unconfigured fallback model receives built-in correction
+    assert.deepEqual(written['deepseek-v4.1-flash'], {
+      input_cost_per_million_tokens: 0.3,
+      output_cost_per_million_tokens: 1.2,
+      cache_read_input_token_cost_per_million_tokens: 0.006
+    });
+    const sidecar = JSON.parse(fs.readFileSync(sidecarPath, 'utf8'));
+    assert.equal(sidecar.managedIds.includes('deepseek-flash'), false);
+    assert.equal(sidecar.managedIds.includes('deepseek-v4.1-flash'), true);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });

@@ -44,6 +44,7 @@ async function runAgentOnce(options = {}, deps = {}) {
   const usageOptions = {
     ...(options.usageOptions || {}),
     awaitInitialAmpSync: true,
+    awaitInitialPricingCatalog: true,
     onError(error, reason) {
       originalUsageError?.(error, reason);
       if (!usageSettled) {

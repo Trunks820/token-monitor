@@ -5,7 +5,13 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const test = require('node:test');
-const { catalogRevision, catalogsFresh, createPricingCatalogRefresher } = require('../../src/shared/pricingCatalog');
+const {
+  catalogRevision,
+  catalogStatus,
+  catalogsFresh,
+  createPricingCatalogRefresher,
+  ensureLiteLlmCatalog
+} = require('../../src/shared/pricingCatalog');
 
 function fixture(t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tm-price-refresh-'));
@@ -179,4 +185,71 @@ test('a catalog with data before its timestamp is still understood', t => {
 
   assert.equal(catalogsFresh({ env: f.env }, f.timers.now()), true);
   assert.equal(fullReads, 3, 'the layout is parsed once per catalog');
+});
+
+test('catalogStatus distinguishes missing LiteLLM from complete caches', t => {
+  const f = fixture(t);
+  f.write('openrouter');
+  f.write('models-dev');
+  const partial = catalogStatus({ env: f.env }, f.timers.now());
+  assert.equal(partial.litellmPresent, false);
+  assert.equal(partial.complete, false);
+  assert.deepEqual(partial.missing, ['litellm']);
+  assert.equal(partial.fresh, false);
+
+  f.write('litellm');
+  const complete = catalogStatus({ env: f.env }, f.timers.now());
+  assert.equal(complete.litellmPresent, true);
+  assert.equal(complete.litellmFresh, true);
+  assert.equal(complete.complete, true);
+  assert.deepEqual(complete.missing, []);
+  assert.equal(complete.fresh, true);
+});
+
+test('ensureLiteLlmCatalog retries primary, falls back to mirror, writes atomically and skips fresh cache', async t => {
+  const f = fixture(t);
+  const calls = [];
+  const fetch = async (url) => {
+    calls.push(url);
+    if (url.includes('primary')) throw new Error('network reset');
+    return { ok: true, status: 200, async json() { return { 'gpt-5.6-sol': { input_cost_per_token: 5e-6 } }; } };
+  };
+  const urls = ['https://primary.example/litellm.json', 'https://mirror.example/litellm.json'];
+  const result = await ensureLiteLlmCatalog({
+    env: f.env,
+    urls,
+    fetch,
+    now: () => f.timers.now()
+  });
+  assert.equal(result.status, 'updated');
+  assert.equal(result.url, urls[1]);
+  assert.deepEqual(calls, [urls[0], urls[0], urls[1]], 'retries primary once before mirror fallback');
+  const saved = JSON.parse(fs.readFileSync(path.join(f.env.TOKSCALE_CONFIG_DIR, 'cache', 'pricing-litellm.json'), 'utf8'));
+  assert.equal(saved.timestamp, Math.floor(f.timers.now() / 1000));
+  assert.equal(saved.data['gpt-5.6-sol'].input_cost_per_token, 5e-6);
+
+  const skipped = await ensureLiteLlmCatalog({
+    env: f.env,
+    urls,
+    fetch: async () => { throw new Error('must not download fresh cache'); },
+    now: () => f.timers.now()
+  });
+  assert.equal(skipped.status, 'fresh');
+});
+
+test('ensureLiteLlmCatalog keeps existing stale cache when all sources fail', async t => {
+  const f = fixture(t);
+  f.write('litellm', 7_200_000);
+  const before = fs.readFileSync(path.join(f.env.TOKSCALE_CONFIG_DIR, 'cache', 'pricing-litellm.json'), 'utf8');
+  await assert.rejects(
+    ensureLiteLlmCatalog({
+      env: f.env,
+      urls: ['https://primary.example/litellm.json'],
+      primaryRetries: 0,
+      fetch: async () => ({ ok: false, status: 503, async json() { return {}; } }),
+      now: () => f.timers.now()
+    }),
+    /HTTP 503/
+  );
+  assert.equal(fs.readFileSync(path.join(f.env.TOKSCALE_CONFIG_DIR, 'cache', 'pricing-litellm.json'), 'utf8'), before);
 });

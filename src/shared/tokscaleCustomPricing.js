@@ -4,6 +4,25 @@ const { readJson, writeJsonAtomic } = require('./config');
 
 const INVALID_UNIT_PRICE = Symbol('invalid custom pricing value');
 
+// Built-in static corrections for models absent from LiteLLM where tokscale
+// otherwise falls back to $0 Models.dev rows (e.g. amd/deepseek-v4.1-flash) or
+// underpriced OpenRouter rates. User settings and hand-authored entries always
+// take precedence over these fallbacks.
+const BUILTIN_PRICING_FALLBACKS = Object.freeze([
+  'deepseek-v4.1-flash',
+  'deepseek/deepseek-v4.1-flash',
+  'deepseek/deepseek-v4.1-flash-1017',
+  'deepseek/deepseek-v4.1-flash-1017-cm',
+  'deepseek/deepseek-v4.1-flash-fast',
+  'cline-pass/deepseek-v4.1-flash',
+  'deepseek-flash'
+].map((modelId) => Object.freeze({
+  modelId,
+  inputPerM: 0.30,
+  outputPerM: 1.20,
+  cacheReadPerM: 0.006
+})));
+
 // '' / null / undefined => unset (undefined). Finite numbers >= 0 are accepted
 // (0 = explicit free). Other provided values are invalid, not unset.
 function toUnitPrice(value) {
@@ -63,10 +82,13 @@ function mergeManaged(existingModels, managedModels, previousManagedIds) {
 }
 
 // Orchestrate: read existing file + sidecar, merge, write both atomically.
-// No-op (creates nothing) when there are no overrides and no prior state, so a
-// fresh install with no overrides never litters tokscale's config dir.
-function applyCustomPricing(settingValue, { pricingPath, sidecarPath }) {
-  const managedModels = buildTokscaleModels(normalizeCustomPricingSetting(settingValue));
+// No-op (creates nothing) when there are no overrides, no fallbacks and no
+// prior state, so a fresh install with no overrides never litters tokscale's
+// config dir.
+// Precedence: user settings > hand-authored manual entries > fallbackEntries.
+function applyCustomPricing(settingValue, { pricingPath, sidecarPath, fallbackEntries = [] }) {
+  const userModels = buildTokscaleModels(normalizeCustomPricingSetting(settingValue));
+  const fallbackModels = buildTokscaleModels(normalizeCustomPricingSetting(fallbackEntries));
 
   const existing = readJson(pricingPath, null);
   const existingModels = (existing && typeof existing === 'object' && existing.models && typeof existing.models === 'object')
@@ -75,6 +97,16 @@ function applyCustomPricing(settingValue, { pricingPath, sidecarPath }) {
 
   const sidecar = readJson(sidecarPath, null);
   const previousManagedIds = (sidecar && Array.isArray(sidecar.managedIds)) ? sidecar.managedIds : [];
+  const previousManagedSet = new Set(previousManagedIds);
+
+  const managedModels = {};
+  for (const [id, rate] of Object.entries(fallbackModels)) {
+    if (Object.prototype.hasOwnProperty.call(userModels, id)) continue;
+    // Preserve hand-authored manual overrides written outside Token Monitor.
+    if (Object.prototype.hasOwnProperty.call(existingModels, id) && !previousManagedSet.has(id)) continue;
+    managedModels[id] = rate;
+  }
+  Object.assign(managedModels, userModels);
 
   if (Object.keys(managedModels).length === 0 && previousManagedIds.length === 0 && existing === null) {
     return { models: {}, managedIds: [] };
@@ -89,6 +121,7 @@ function applyCustomPricing(settingValue, { pricingPath, sidecarPath }) {
 }
 
 module.exports = {
+  BUILTIN_PRICING_FALLBACKS,
   normalizeCustomPricingSetting,
   buildTokscaleModels,
   mergeManaged,

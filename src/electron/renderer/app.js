@@ -464,7 +464,8 @@ Object.assign(els, {
   projectBreakdownFooterModels: document.getElementById('projectBreakdownFooterModels'),
   monthPeriodMenu: document.getElementById('monthPeriodMenu'),
   monthPeriodTab: document.getElementById('monthPeriodTab'),
-  periodMonthModeInput: document.getElementById('periodMonthModeInput')
+  periodMonthModeInput: document.getElementById('periodMonthModeInput'),
+  pricingCatalogWarning: document.getElementById('pricingCatalogWarning')
 });
 Object.assign(els, {
   appTitleMark: document.querySelector('.app-title-mark'),
@@ -1559,6 +1560,13 @@ function setTotalCost(cost, unpricedTokens, available = true, host = els.cost) {
 }
 function applyEffectiveCurrencyRates() {
   if (state.settings?.currencyRatesEffective) currencyApi.configureRates(state.settings.currencyRatesEffective);
+}
+function renderPricingCatalogWarning() {
+  const el = els.pricingCatalogWarning;
+  if (!el) return;
+  const incomplete = state.stats?.pricingCatalogStatus?.litellmPresent === false;
+  el.textContent = incomplete ? t('usage.pricingCatalogIncomplete') : '';
+  el.classList.toggle('hidden', !incomplete);
 }
 function formatRate(value) {
   const num = Number(value);
@@ -10004,6 +10012,7 @@ function renderAppContent({ fromSearch = false } = {}) {
     els.totalTokens.textContent = totalUnknown ? '—' : formatNumber(Number(period.totalTokens || 0));
     updateTotalCompact(totalUnknown ? 0 : Number(period.totalTokens || 0));
     setTotalCost(period.costUsd || 0, period.unpricedTokens, !totalUnknown);
+    renderPricingCatalogWarning();
     state.currentTotal = totalUnknown ? 0 : Number(period.totalTokens || 0);
   }
   if (messageKey && !state.periodLoadingReason) {
@@ -10051,6 +10060,7 @@ function renderAppContent({ fromSearch = false } = {}) {
     state.currentTotal = nextTotal;
     setTotalCost(period.costUsd || 0, period.unpricedTokens);
   }
+  renderPricingCatalogWarning();
   renderTokenRate();
   if (!state.refreshBusy && !state.refreshFeedbackTimer) setRefreshButtonState('idle');
   els.shell.classList.toggle('session-mode', state.breakdown === 'session');

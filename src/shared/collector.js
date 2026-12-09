@@ -7,7 +7,13 @@ const path = require('node:path');
 const { createHash, randomUUID } = require('node:crypto');
 const { setTimeout: delay } = require('node:timers/promises');
 const { customPricingPath, tokscaleConfigDir } = require('./tokscaleConfig');
-const { catalogRevision, createPricingCatalogRefresher } = require('./pricingCatalog');
+const {
+  catalogRevision,
+  catalogStatus,
+  catalogsFresh,
+  createPricingCatalogRefresher,
+  ensureLiteLlmCatalog
+} = require('./pricingCatalog');
 const { senpiWatchSources } = require('./providers/senpi/paths');
 const { abortReason, throwIfAborted } = require('./abortSignal');
 const { readJson, sharedDataDir } = require('./config');
@@ -4144,6 +4150,20 @@ function startCollector(options) {
     };
   }
 
+  const pricingEnv = tokscaleEnvWithBlanksDropped(process.env);
+  if (options.awaitInitialPricingCatalog === true
+    && !options.runTokscale
+    && !options.refreshPricingCatalog
+    && !catalogStatus({ env: pricingEnv }).litellmPresent) {
+    const initialLiteLlm = ensureLiteLlmCatalog({
+      env: pricingEnv,
+      signal: runtimeSignal,
+      fetch: options.pricingCatalogFetch
+    }).catch((error) => {
+      if (!stopped) log(`Initial LiteLLM pricing fetch failed; retaining cached prices: ${error.message}`);
+    });
+    startBarrier = startBarrier ? startBarrier.then(() => initialLiteLlm) : initialLiteLlm;
+  }
   if (!startBarrier) restoreAnchor();
   setupWatchers();
   if (startBarrier) {
@@ -4160,15 +4180,54 @@ function startCollector(options) {
   // Injected scans own their pricing in tests/embedders. Production downloads
   // run independently of usage ticks, never once per model or source event.
   if (!options.runTokscale || options.refreshPricingCatalog) {
-    pricingRefresher = createPricingCatalogRefresher({
-      env: tokscaleEnvWithBlanksDropped(process.env),
-      refresh: options.refreshPricingCatalog || (() => spawnTokscaleJson(
-        ['pricing', 'refresh', '--json', '--no-spinner'], 120_000,
-        tokscaleCommand(), runtimeSignal, {
-          operation: 'tokscale pricing refresh',
-          terminationOptions: options.subprocessTerminationOptions
+    const defaultRefreshPricingCatalog = async () => {
+      let litellmError = null;
+      let attemptedLiteLlm = false;
+      if (!catalogStatus({ env: pricingEnv }).litellmFresh) {
+        attemptedLiteLlm = true;
+        try {
+          await ensureLiteLlmCatalog({
+            env: pricingEnv,
+            signal: runtimeSignal,
+            fetch: options.pricingCatalogFetch
+          });
+        } catch (error) {
+          litellmError = error;
         }
-      )),
+      }
+      // If LiteLLM was the only stale or missing file, avoid a redundant
+      // tokscale refresh that can stall on raw.githubusercontent.com.
+      if (catalogsFresh({ env: pricingEnv }, Date.now())) return;
+      let refreshError = null;
+      try {
+        await spawnTokscaleJson(
+          ['pricing', 'refresh', '--json', '--no-spinner'], 120_000,
+          tokscaleCommand(), runtimeSignal, {
+            operation: 'tokscale pricing refresh',
+            terminationOptions: options.subprocessTerminationOptions
+          }
+        );
+      } catch (error) {
+        refreshError = error;
+      }
+      if (!attemptedLiteLlm && !catalogStatus({ env: pricingEnv }).litellmFresh) {
+        try {
+          await ensureLiteLlmCatalog({
+            env: pricingEnv,
+            signal: runtimeSignal,
+            fetch: options.pricingCatalogFetch
+          });
+        } catch (error) {
+          litellmError = error;
+        }
+      }
+      if (!catalogsFresh({ env: pricingEnv }, Date.now())) {
+        throw refreshError || litellmError || new Error('Pricing catalogs remained incomplete after refresh');
+      }
+    };
+    pricingRefresher = createPricingCatalogRefresher({
+      env: pricingEnv,
+      refresh: options.refreshPricingCatalog || defaultRefreshPricingCatalog,
       onUpdate: () => runTick('pricing-change', { forceHistory: true }),
       onError: error => log(`Pricing refresh failed; retaining cached prices: ${error.message}`)
     }, options.pricingCatalogTimers);

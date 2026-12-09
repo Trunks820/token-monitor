@@ -169,10 +169,11 @@ const { createDiagnosticJournal } = require('../shared/diagnosticJournal');
 const { createDiagnosticReportGenerator } = require('./diagnostics');
 const { createDiagnosticSnapshotBuilder, diagnosticStreamDetailCode, selectLocalDeviceRecord } = require('./diagnosticSnapshot');
 const { customPricingPath } = require('../shared/tokscaleConfig');
+const { catalogStatus } = require('../shared/pricingCatalog');
 const { normalizeSharedSyncValue } = require('../shared/syncContent');
 const { createSyncContentRuntime, normalizeSyncContentState, sameDestination } = require('./syncContentRuntime');
 const { createSyncContentCredentialQueue } = require('./syncContentCredentials');
-const { applyCustomPricing, normalizeCustomPricingSetting } = require('../shared/tokscaleCustomPricing');
+const { BUILTIN_PRICING_FALLBACKS, applyCustomPricing, normalizeCustomPricingSetting } = require('../shared/tokscaleCustomPricing');
 const {
   normalizeModelAliases,
   normalizeModelAliasGrouping,
@@ -4662,6 +4663,13 @@ function injectLocalDeviceStatus(stats) {
       stats.localFixedRangeRevision = JSON.stringify([lastCollectedDevice.deviceId, lastCollectedDevice.updatedAt]);
     }
   }
+  if (mode === 'local' || ownsUsageRuntime()) {
+    const status = catalogStatus({}, now);
+    stats.pricingCatalogStatus = {
+      litellmPresent: status.litellmPresent,
+      missing: status.missing
+    };
+  }
   return stats;
 }
 
@@ -7363,10 +7371,10 @@ async function fetchStats(options = {}) {
     }
   }
   if (mode === 'local') {
-    if (localStats) return localStats;
+    if (localStats) return injectLocalDeviceStatus(localStats);
     const stats = withHistoryPreview(aggregateDevices(localDevice ? [localDevice] : [], 0), localDevice ? [localDevice] : []);
     // Nothing collected or seeded yet, so no window is known.
-    return localDevice ? stats : { ...stats, nativeRangesPending: true, pendingPeriods: LOCAL_USAGE_WINDOWS };
+    return injectLocalDeviceStatus(localDevice ? stats : { ...stats, nativeRangesPending: true, pendingPeriods: LOCAL_USAGE_WINDOWS });
   }
   if (settings.hubMode === 'host' && embeddedHub) {
     return injectLocalDeviceStatus(embeddedHub.hub.getStats());
@@ -7429,7 +7437,8 @@ function regenerateTokscalePricing() {
   try {
     applyCustomPricing(settings.customModelPricing || [], {
       pricingPath: customPricingPath(),
-      sidecarPath: managedPricingSidecarPath()
+      sidecarPath: managedPricingSidecarPath(),
+      fallbackEntries: BUILTIN_PRICING_FALLBACKS
     });
   } catch (error) {
     console.warn(`[pricing] failed to write custom-pricing.json: ${error.message}`);

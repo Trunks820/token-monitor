@@ -3,8 +3,10 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const {
-  defaultDeviceId, loadDotEnv, parseArgs, pidFilePath
+  defaultDeviceId, loadDotEnv, parseArgs, pidFilePath, sharedDataDir
 } = require('../shared/config');
+const { customPricingPath } = require('../shared/tokscaleConfig');
+const { BUILTIN_PRICING_FALLBACKS, applyCustomPricing } = require('../shared/tokscaleCustomPricing');
 const { appVersion } = require('../shared/appVersion');
 const { clientsCsvForSetting } = require('../shared/clientTracking');
 const { seedAgentClients } = require('./seedClients');
@@ -213,6 +215,17 @@ async function main() {
   if (dryRun) console.error(startupMessage);
   else console.log(startupMessage);
   if (!secret) console.warn('Warning: TOKEN_MONITOR_SECRET is not set. Posting without authorization header.');
+  if (!dryRun) {
+    try {
+      applyCustomPricing([], {
+        pricingPath: customPricingPath(),
+        sidecarPath: path.join(sharedDataDir(), 'tokscale-agent-managed-pricing.json'),
+        fallbackEntries: BUILTIN_PRICING_FALLBACKS
+      });
+    } catch (error) {
+      console.warn(`[pricing] failed to apply built-in pricing fallbacks: ${error.message}`);
+    }
+  }
   // Claim archive ownership before either a one-shot or long-running scan so
   // Electron can yield before its history read-modify-write reaches disk.
   let runtimeHandle = null;
