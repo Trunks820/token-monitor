@@ -737,7 +737,7 @@ function toggleAccordionRow(row) {
 }
 
 document.addEventListener('click', (event) => {
-  if (event.target.closest('button, a, input, select, textarea, [data-detail-token-toggle="true"]')) return;
+  if (event.target.closest('button, a, input, select, textarea, .antigravity-tool-accounts, [data-detail-token-toggle="true"]')) return;
   const row = event.target.closest('.row.has-accordion');
   if (row) toggleAccordionRow(row);
 });
@@ -3698,6 +3698,7 @@ function renderRows(rows, { incompleteHint = '', fromSearch = false, reuseToolFi
       const fingerprint = nextFingerprints.get(rowData.key);
       if (rowRenderFingerprints.get(row) === fingerprint) continue;
       updateRow(row, { ...rowData, barValue: rowData.barValue ?? rowData.value, max });
+      if (rowData.key === 'antigravity') renderAntigravityToolUsage(row, rowData.antigravityAccounts, rowData.color);
       rowRenderFingerprints.set(row, fingerprint);
     }
   });
@@ -3758,13 +3759,23 @@ function fixedPeriodSources() {
 
 function buildFixedPeriodSourcesSnapshot() {
   const meta = state.fixedPeriodHistory?.fixedPeriods || {};
-  return fixedPeriodRangesApi.fixedPeriodSnapshotFromDevices(state.period, fixedPeriodSources(), {
+  const snapshot = fixedPeriodRangesApi.fixedPeriodSnapshotFromDevices(state.period, fixedPeriodSources(), {
     historyEnabled: state.settings?.historyEnabled !== false,
     historyAvailable: meta.historyTransportAvailable === true,
     todayKey: fixedPeriodTodayKey(),
     locale: currentCalendarLocale(),
     weekStartsOn: state.mode === 'sync' ? state.settings?.syncWeekStartsOn : undefined
   });
+  if (snapshot.status !== 'ready') return snapshot;
+  // History supplies client totals without the session evidence for attribution.
+  const tokens = Number(snapshot.period.clients?.antigravity || 0);
+  const costUsd = Number(snapshot.period.clientCosts?.antigravity || 0);
+  const rows = tokens > 0 || costUsd > 0
+    ? [{ key: '__unattributed__', label: t('antigravity.accountUsage.unattributed'), unattributed: true, tokens, costUsd, share: 1 }]
+    : [];
+  return { ...snapshot, antigravityAccounts: {
+    ...state.stats?.antigravityAccounts, byPeriod: { [state.period]: rows }
+  } };
 }
 
 function deviceRowsForPeriod() {
@@ -3829,10 +3840,86 @@ function periodAttributionRows(period, values, costs, unpricedTokens) {
   return usageAttributionRowsApi.visibleAttributionRows(rows, formatCost);
 }
 
+function selectedAntigravityAccounts() {
+  const accounts = state.stats?.antigravityAccounts;
+  const period = state.period;
+  const snapshot = state.fixedPeriodSnapshot;
+  const fixed = fixedPeriodRangesApi.isDerived(period);
+  const data = fixed && snapshot?.antigravityAccounts ? snapshot.antigravityAccounts : accounts;
+  const unmappedCount = data?.unmappedEmails?.length ?? accounts?.unmappedEmails?.length ?? 0;
+  const activeAlias = data?.activeAlias || accounts?.activeAlias || '';
+  if (fixed && (snapshot?.status !== 'ready' || snapshot.selection !== period)) return { rows: [], unmappedCount, activeAlias };
+  return { rows: data?.byPeriod?.[period] || [], unmappedCount, activeAlias };
+}
+
+function antigravityUsageText(account) {
+  return `${formatNumber(account.tokens)} · ${formatCost(account.costUsd)}`;
+}
+
+function antigravityAccountUsageNodes({ rows, unmappedCount }, showBars = false) {
+  const zeroCost = String(formatCost(0));
+  const nodes = rows.filter(account => (
+    account.tokens > 0
+    || (account.unattributed ? String(formatCost(account.costUsd)) !== zeroCost : account.costUsd > 0)
+  )).map(account => {
+    const row = document.createElement('div');
+    row.className = 'antigravity-usage-row';
+    if (account.unattributed) row.classList.add('antigravity-usage-unattributed');
+    const label = document.createElement('span');
+    label.className = 'antigravity-usage-label';
+    label.textContent = account.unattributed ? t('antigravity.accountUsage.unattributed') : account.label;
+    row.append(label);
+    if (showBars) {
+      const track = document.createElement('span');
+      track.className = 'antigravity-usage-track';
+      track.setAttribute('aria-hidden', 'true');
+      const fill = document.createElement('span');
+      fill.style.width = `${Math.max(0, Math.min(1, account.share)) * 100}%`;
+      track.append(fill);
+      row.append(track);
+    }
+    const value = document.createElement('span');
+    value.className = 'antigravity-usage-value';
+    value.textContent = antigravityUsageText(account);
+    row.append(value);
+    return row;
+  });
+  if (unmappedCount > 0) {
+    const hint = document.createElement('button');
+    hint.type = 'button';
+    hint.className = 'antigravity-usage-hint';
+    hint.textContent = t('antigravity.accountUsage.unmappedEmails', { count: unmappedCount });
+    hint.addEventListener('click', () => { void window.tokenMonitor.openConfig(); });
+    nodes.push(hint);
+  }
+  return nodes;
+}
+
+function renderAntigravityToolUsage(row, accounts, color) {
+  let list = row.querySelector('.antigravity-tool-accounts');
+  const nodes = accounts ? antigravityAccountUsageNodes(accounts, true) : [];
+  if (nodes.length === 0) {
+    if (list) rendererDom.clear(list);
+    list?.remove();
+    return;
+  }
+  if (!list) {
+    list = document.createElement('div');
+    list.className = 'antigravity-usage-list antigravity-tool-accounts';
+    row.querySelector('.row-accordion').before(list);
+  }
+  list.style.setProperty('--antigravity-usage-color', color);
+  rendererDom.reconcileChildren(list, nodes);
+}
+
 function toolRowsForPeriod(period) {
   const clientRows = periodAttributionRows(period, period?.clients, period?.clientCosts, period?.clientUnpricedTokens)
     .map(({ key: client, value, cost, unpricedTokens }) => ({ key: client, unpricedTokens, name: client === usageAttributionRowsApi.UNATTRIBUTED_KEY ? t('dashboard.tooltip.unclassified') : clientLabels[client] || client, value, cost, color: clientColors[client] || clientColors.default, stale: false, cacheReadTokens: attributionComponent(period, 'clientCacheReads', client), cacheWriteTokens: attributionComponent(period, 'clientCacheWrites', client), outputTokens: attributionComponent(period, 'clientOutputs', client), unclassifiedTokens: attributionComponent(period, 'clientUnclassifiedTokens', client), modelRows: toolDetailsApi.visibleModelRowsForTool(period, client, formatCost) }));
   if (clientRows.length > 0) {
+    if (state.breakdown === 'tool') {
+      const antigravity = clientRows.find(row => row.key === 'antigravity');
+      if (antigravity) antigravity.antigravityAccounts = selectedAntigravityAccounts();
+    }
     const separate = state.settings?.separateQoderClients === true;
     const visible = clientDisplayPreferencesApi.applyClientDisplayPreferences(clientRows, '', state.settings?.hiddenClients, KNOWN_CLIENTS, '');
     const usageSortedRows = qoderDisplayApi.groupRows(visible, separate).sort((a, b) => b.value - a.value);
@@ -5391,6 +5478,54 @@ function animateLimitResets(snapshot) {
   limitResetAnimator.animate(els.limitsPanel, snapshot);
 }
 
+function antigravityQuotaAlias(provider, activeAlias = '') {
+  const email = String(provider?.accountEmail || '').trim().toLowerCase();
+  const aliases = state.settings?.antigravityAccountAliases || {};
+  if (email) return Object.hasOwn(aliases, email) ? aliases[email] : '';
+  const isLocalCli = provider?.source === 'cli'
+    && (!provider?.sourceDeviceId || provider.sourceDeviceId === state.settings?.deviceId)
+    && (provider?.status === 'ok' || provider?.stale === true);
+  return isLocalCli ? activeAlias : '';
+}
+
+function renderAntigravityLimitUsage(card, aliases, accounts) {
+  if (!card || card.classList.contains('limit-row-pending') || !accounts) return;
+  const grouped = card.classList.contains('limit-row-group');
+  const accountCards = grouped ? card.querySelectorAll(':scope > .limit-account-list > .limit-account-row') : [card];
+  const shown = new Set();
+  aliases.forEach((alias, index) => {
+    if (!alias) return;
+    const title = accountCards[index]?.querySelector(':scope > .limit-head > .limit-title');
+    if (!title) return;
+    if (grouped) {
+      const titleNode = title.querySelector('.limit-name-title');
+      if (titleNode) titleNode.textContent = alias;
+    } else {
+      const nameHost = title.querySelector('.limit-name');
+      if (nameHost) {
+        const name = document.createElement('span');
+        name.className = 'antigravity-limit-alias';
+        name.textContent = alias;
+        nameHost.append(name);
+      }
+    }
+    const account = accounts.rows.find(row => !row.unattributed && row.key === alias);
+    if (!account || shown.has(alias)) return;
+    const usage = document.createElement('div');
+    usage.className = 'antigravity-limit-active-usage';
+    usage.textContent = antigravityUsageText(account);
+    title.append(usage);
+    shown.add(alias);
+  });
+  const otherRows = accounts.rows.filter(row => row.unattributed || !shown.has(row.key));
+  const nodes = antigravityAccountUsageNodes({ rows: otherRows, unmappedCount: accounts.unmappedCount });
+  if (nodes.length === 0) return;
+  const list = document.createElement('div');
+  list.className = 'antigravity-usage-list antigravity-limit-accounts';
+  list.append(...nodes);
+  card.append(list);
+}
+
 function renderLimits() {
   if (!els.limitsPanel) return;
   if (codexAccountControl.deferRender(els.limitsPanel)) return;
@@ -5411,10 +5546,17 @@ function renderLimits() {
       : [{ provider: id, status: 'disabled', windows: [] }];
     return [id, providerEntries];
   }));
+  const visibleAntigravity = visibleProviderEntries.get('antigravity');
+  const antigravityAccounts = visibleAntigravity ? selectedAntigravityAccounts() : null;
+  const antigravityActiveAlias = antigravityAccounts?.activeAlias || '';
+  const antigravityAliases = visibleAntigravity?.map(provider => antigravityQuotaAlias(provider, antigravityActiveAlias)) || [];
   const renderSignature = JSON.stringify({
     locale: currentLocale(),
     minute: Math.floor(Date.now() / 60000),
     mode: state.mode,
+    period: state.period,
+    antigravityAccounts,
+    antigravityAliases,
     hubUrl: state.settings?.hubUrl || '',
     deviceId: state.settings?.deviceId || '',
     settings: [
@@ -5477,7 +5619,11 @@ function renderLimits() {
     }
     nodes.push(renderLimitProviderSolo(id, label, provider, color));
   }
-  nodes.forEach((node, index) => { node.dataset.key = rows[index].id; });
+  nodes.forEach((node, index) => {
+    const id = rows[index].id;
+    node.dataset.key = id;
+    if (id === 'antigravity') renderAntigravityLimitUsage(node, antigravityAliases, antigravityAccounts);
+  });
   rememberLimitRowShapes(nodes);
   rendererDom.reconcileChildren(els.limitsPanel, nodes);
   animateLimitResets(resetMotionSnapshot);
@@ -6643,7 +6789,7 @@ function syncedFixedPeriodScope() {
   return JSON.stringify([
     state.stats?.snapshot?.source, settings?.hubMode, settings?.deviceId, currentCalendarLocale(), fixedPeriodTodayKey(),
     settings?.syncWeekStartsOn, settings?.historyEnabled, settings?.projectsEnabled, settings?.sessionTitlesEnabled,
-    settings?.modelAliases, settings?.modelAliasGrouping,
+    settings?.modelAliases, settings?.modelAliasGrouping, settings?.antigravityAccountAliases,
     (state.stats?.devices || []).map(device => [device.deviceId, device.projectsEnabled, device.trackedClients,
       device.periodWindows?.timeZone, fixedPeriodRangesApi.deviceDayState(device)?.currentKey])
   ]);
@@ -6828,7 +6974,10 @@ function buildFixedPeriodSnapshot() {
       : state.fixedPeriodHistoryBusy
         ? fixedPeriodRangesApi.readySnapshotForSelection(state.fixedPeriodSnapshot, state.period)
         : buildFixedPeriodSourcesSnapshot();
-    return fixedPeriodRangesApi.nativeRangeWithHistory(native, history, state.settings?.deviceId);
+    return {
+      ...fixedPeriodRangesApi.nativeRangeWithHistory(native, history, state.settings?.deviceId),
+      antigravityAccounts: state.stats?.antigravityAccounts
+    };
   }
   if (state.settings?.historyEnabled === false) {
     return { status: 'unavailable', reason: 'historyDisabled', period: null };

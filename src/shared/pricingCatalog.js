@@ -210,5 +210,6 @@ module.exports = {
   catalogStatus,
   catalogsFresh,
   createPricingCatalogRefresher,
-  ensureLiteLlmCatalog
+  ensureLiteLlmCatalog,
+  liteLlmCatalogPath
 };

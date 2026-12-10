@@ -155,6 +155,10 @@ const {
   antigravitySyncLockPath,
   repairAntigravitySyncLock
 } = require('../shared/providers/antigravity/selfSync');
+const {
+  createAntigravityAccountAttributor,
+  normalizeAntigravityAccountAliases
+} = require('../shared/providers/antigravity/accountAttribution');
 const { deviceRecordFromAnchor, seedWithColdPreview } = require('../shared/anchorSeed');
 const { sendWhenRendererReady } = require('./deferredWindowSend');
 const { actionWindowForEvent, activateWindowAction, handoffWindow, showWindow } = require('./windowLifecycle');
@@ -790,6 +794,7 @@ function defaultSettings() {
     claudePrepaidBalanceEnabled: parseBoolean(process.env.TOKEN_MONITOR_CLAUDE_PREPAID_BALANCE, true),
     claudeCliFallbackEnabled: true,
     antigravityQuotaSource: 'cli',
+    antigravityAccountAliases: {},
     // The key OpenCode stores for itself needs no setup, so tracking it is the
     // default. This turns that off for a machine that is signed in to an account
     // the user does not want reported.
@@ -2203,6 +2208,7 @@ function readSettings() {
     merged.showHomeLimitProviderNames = parseBoolean(merged.showHomeLimitProviderNames, false);
     merged.claudeCliFallbackEnabled = parseBoolean(merged.claudeCliFallbackEnabled, true);
     merged.antigravityQuotaSource = normalizeAntigravityQuotaSource(saved.antigravityQuotaSource);
+    merged.antigravityAccountAliases = normalizeAntigravityAccountAliases(saved.antigravityAccountAliases);
     delete merged.antigravityLocalLimitsEnabled;
     merged.codexResetForecastEnabled = parseBoolean(merged.codexResetForecastEnabled, false);
     merged.workbuddyQuotaTotalEnabled = parseBoolean(merged.workbuddyQuotaTotalEnabled, false);
@@ -2393,8 +2399,56 @@ function cloneSettingsSnapshot(value) {
   return JSON.parse(JSON.stringify(value || {}));
 }
 
+// Read only the aliases from external edits. Invalid JSON can be an in-progress
+// save by the editor, so leave the current mapping in place until it is readable.
+function readAntigravityAliasSettings() {
+  if (!settingsPath) return null;
+  try {
+    const saved = JSON.parse(fs.readFileSync(settingsPath, 'utf8').replace(/^\uFEFF/, ''));
+    return saved && typeof saved === 'object' && !Array.isArray(saved) ? saved : null;
+  } catch (error) {
+    return error.code === 'ENOENT' ? {} : null;
+  }
+}
+
+function adoptAntigravityAccountAliases(aliases) {
+  if (JSON.stringify(aliases) === JSON.stringify(settings.antigravityAccountAliases)) return false;
+  settings.antigravityAccountAliases = aliases;
+  if (persistedSettingsSnapshot) persistedSettingsSnapshot.antigravityAccountAliases = aliases;
+  return true;
+}
+
+function syncAntigravityAccountAliases(discoveredEmails = []) {
+  const saved = readAntigravityAliasSettings();
+  if (!saved) return false;
+  const aliases = normalizeAntigravityAccountAliases(saved.antigravityAccountAliases);
+  const missing = discoveredEmails.filter(email => !Object.hasOwn(aliases, email));
+  if (missing.length === 0) return adoptAntigravityAccountAliases(aliases);
+  const seeded = { ...aliases, ...Object.fromEntries(missing.map(email => [email, ''])) };
+  // Preserve every other field an editor may have written and use the same
+  // private atomic writer as the regular settings save.
+  try {
+    const base = Object.keys(saved).length > 0 ? saved : stripCredentialSettings(settings);
+    writePrivateJsonAtomic(settingsPath, { ...base, antigravityAccountAliases: seeded });
+  } catch (error) {
+    if (error.atomicWriteCommitted !== true) return adoptAntigravityAccountAliases(aliases);
+  }
+  console.log(`[antigravity-accounts] Discovered unmapped emails (${missing.length}). Edit settings.json to set aliases.`);
+  return adoptAntigravityAccountAliases(seeded);
+}
+
 function saveSettings(options = {}) {
   const previousSettings = cloneSettingsSnapshot(persistedSettingsSnapshot || settings);
+  // Other settings writes can occur while the aliases are being edited.
+  if (!options.updateAntigravityAliases
+    && JSON.stringify(settings.antigravityAccountAliases) === JSON.stringify(previousSettings.antigravityAccountAliases)) {
+    const saved = readAntigravityAliasSettings();
+    if (saved) {
+      const aliases = normalizeAntigravityAccountAliases(saved.antigravityAccountAliases);
+      settings.antigravityAccountAliases = aliases;
+      previousSettings.antigravityAccountAliases = aliases;
+    }
+  }
   try {
     persistSettingsAndCredentials({
       store: ensureCredentialStore(),
@@ -2912,6 +2966,36 @@ function syncProvenanceActive() {
 
 const presentationCache = createStatsPresentationCache();
 const { projectSessionDeviceSessions, projectSessionDeviceStats } = require('./sessionDeviceSources');
+let antigravityAttributor;
+let antigravityAttributionRevision = 0;
+
+function antigravityAttribution() {
+  antigravityAttributor ??= createAntigravityAccountAttributor();
+  const sources = antigravityAttributor.read();
+  if (sources.discoveredEmails.some(email => !Object.hasOwn(settings.antigravityAccountAliases, email))) {
+    syncAntigravityAccountAliases(sources.discoveredEmails);
+  }
+  return sources.forAliases(settings.antigravityAccountAliases);
+}
+
+function antigravityAccountsForStats(stats) {
+  const { attributePeriod, ...metadata } = antigravityAttribution();
+  const local = stats.devices?.find(device => device.deviceId === settings.deviceId);
+  const collected = snapshotLocalDevices.get(stats)?.localDevice || (mode === 'local' ? localDevice : null);
+  const localAllTime = local && local.deviceId === collected?.deviceId && local.updatedAt === collected.updatedAt
+    ? collected.allTime || collected.periods?.allTime : local?.periods?.allTime;
+  const observedAt = local?.updatedAt || stats.updatedAt;
+  const observedMs = Date.parse(stats.updatedAt || '') || Date.now();
+  const byPeriod = Object.fromEntries(Object.entries(stats.periods).map(([name, period]) => {
+    const range = stats.nativeRangeWindows?.[name];
+    const localPeriod = range ? period : name === 'allTime' ? localAllTime
+      : local && !isPeriodExpired(local, name, observedMs) ? local.periods?.[name] : null;
+    return [name, attributePeriod(period, name, {
+      range, periodWindows: local?.periodWindows, observedAt, localPeriod: localPeriod || {}
+    })];
+  }));
+  return { byPeriod, ...metadata };
+}
 
 // Every input besides `stats` belongs in the cache key, or a settings change
 // would keep serving the projection it replaced.
@@ -2925,14 +3009,16 @@ function electronPresentationStats(stats) {
   const accountPresentation = settings?.limitAccountPresentation;
   const aliases = settings?.modelAliases;
   const grouping = settings?.modelAliasGrouping;
-  const key = JSON.stringify([limitOptions, accountPresentation?.antigravity?.planLabels, aliases ?? null, grouping ?? null, false]);
+  const key = JSON.stringify([limitOptions, accountPresentation?.antigravity?.planLabels, aliases ?? null, grouping ?? null, false,
+    settings?.antigravityAccountAliases, antigravityAttributionRevision]);
   return presentationCache.get(stats, key, () => {
     const sourced = projectSessionDeviceStats(stats, settings?.deviceId);
-    return projectModelAliasStats(
+    const projected = projectModelAliasStats(
       projectLimitStatsForDisplay(withoutSessionTitleStats(sourced), { ...limitOptions, accountPresentation }),
       aliases,
       { grouping }
     );
+    return settings && stats?.periods ? { ...projected, antigravityAccounts: antigravityAccountsForStats(stats) } : projected;
   });
 }
 
@@ -5626,6 +5712,15 @@ function settingsForRenderer() {
   };
 }
 
+function withoutAntigravityAccountAliases(value) {
+  const { antigravityAccountAliases: _aliases, ...rest } = value;
+  return rest;
+}
+
+function settingsForWebContents(payload, webContents) {
+  return webContents === mainWindow?.webContents ? payload : withoutAntigravityAccountAliases(payload);
+}
+
 // The tray sits in system-integrated UI (menubar / taskbar / panel), whose theme
 // is independent of the app's own: Windows lets the system be dark while apps
 // stay light, which is exactly the case a plain `shouldUseDarkColors` gets wrong.
@@ -5717,7 +5812,7 @@ function pushSettingsToRenderer() {
   // already-open dashboard keeps showing the previous rate after an auto
   // refresh or manual override until it is reopened.
   if (dashboardWindow && !dashboardWindow.isDestroyed()) {
-    try { dashboardWindow.webContents.send('settings:push', payload); } catch (_) {}
+    try { dashboardWindow.webContents.send('settings:push', withoutAntigravityAccountAliases(payload)); } catch (_) {}
   }
 }
 
@@ -7253,6 +7348,9 @@ function scanFullUsage() {
 }
 
 function refreshManualStats() {
+  antigravityAttributionRevision += 1;
+  syncAntigravityAccountAliases();
+  pushSettingsToRenderer();
   const runtime = deviceRuntimeHandle;
   const generation = hubModeGeneration;
   if (manualStatsRefreshInFlight?.runtime === runtime && manualStatsRefreshInFlight.generation === generation) {
@@ -7894,10 +7992,10 @@ function createDashboardWindow() {
   return win;
 }
 
-async function getSyncedFixedPeriod(snapshotId, source, selection, deviceId) {
+async function getSyncedFixedPeriod(snapshotId, source, selection, deviceId, includeAntigravityAccounts) {
   const stats = rendererSnapshots.get(snapshotId, source);
   if (selection === 'allTimeProjects') return resolveAllTimeProjects(stats, source, deviceId);
-  return resolveSyncedPeriodForStats(stats, source, selection);
+  return resolveSyncedPeriodForStats(stats, source, selection, { includeAntigravityAccounts });
 }
 
 async function resolveAllTimeProjects(stats, source, id) {
@@ -7929,7 +8027,7 @@ async function resolveAllTimeProjects(stats, source, id) {
   }
 }
 
-async function resolveSyncedPeriodForStats(stats, source, selection, { loadHistory, onRangeReadMiss } = {}) {
+async function resolveSyncedPeriodForStats(stats, source, selection, { loadHistory, onRangeReadMiss, includeAntigravityAccounts } = {}) {
   const revisions = stats?.fixedRangeRevisions || {};
   const legacyPeriod = selection === 'today' || selection === 'month';
   if (mode !== 'sync' || source !== hubModeGeneration || (!legacyPeriod && !fixedPeriodRangesApi.isDerived(selection))
@@ -7974,11 +8072,26 @@ async function resolveSyncedPeriodForStats(stats, source, selection, { loadHisto
   };
   const visible = withoutSessionTitleStats(input);
   const projected = projectModelAliasStats(visible, modelAliases, { grouping: modelAliasGrouping });
-  return {
+  const result = {
     ...fixed,
     period: projected.periods[selection],
     devices: projected.devices.map(({ periods, ...device }) => ({ ...device, period: periods[selection] }))
   };
+  if (includeAntigravityAccounts && !legacyPeriod) {
+    const { attributePeriod, ...metadata } = antigravityAttribution();
+    const local = fixed.devices.find(device => device.deviceId === settings.deviceId);
+    const sessions = local ? Object.values(fixed.period.sessions || {})
+      .filter(session => session.sourceDevice?.deviceId === local.deviceId) : [];
+    result.antigravityAccounts = {
+      ...metadata,
+      byPeriod: { [selection]: attributePeriod(fixed.period, selection, {
+        range: local?.range,
+        periodWindows: local?.periodWindows,
+        localPeriod: { ...local?.period, sessions }
+      }) }
+    };
+  }
+  return result;
 }
 
 async function getDashboardHistory(options = {}, loadWithDevices = () => resolveCompleteHistoryWithDevices(historyResolverOptions())) {
@@ -8135,7 +8248,10 @@ app.whenReady().then(() => {
   refreshExchangeRates();                // non-blocking: only fetches when stale
   rateRefreshTimer = setInterval(() => { refreshExchangeRates(); }, 6 * 60 * 60 * 1000);
   syncDockSurfaces();
-  ipcMain.handle('settings:get', () => settingsForRenderer());
+  ipcMain.handle('settings:get', (event) => {
+    if (syncAntigravityAccountAliases()) sendStatsPresentationToRenderer();
+    return settingsForWebContents(settingsForRenderer(), event.sender);
+  });
   ipcMain.handle('appearance:getBackgroundImage', () => getBackgroundImage(app.getPath('userData')));
   ipcMain.handle('appearance:chooseBackgroundImage', async (event) => {
     /** @type {import('electron').OpenDialogOptions} */
@@ -8167,7 +8283,7 @@ app.whenReady().then(() => {
     const targets = [mainWindow, dashboardWindow];
     for (const win of targets) {
       if (!win || win.isDestroyed() || win.webContents === sender) continue;
-      try { win.webContents.send('settings:push', payload); } catch (_) {}
+      try { win.webContents.send('settings:push', settingsForWebContents(payload, win.webContents)); } catch (_) {}
     }
   }
 
@@ -8176,7 +8292,7 @@ app.whenReady().then(() => {
       const next = await adoptOrphanedSubscriptions();
       syncDockSurfaces();
       notifyPeerWindowOfSubscriptions(event.sender, next);
-      return next;
+      return settingsForWebContents(next, event.sender);
     } catch (error) {
       if (error?.refreshed) notifyPeerWindowOfSubscriptions(event.sender, settingsForRenderer());
       throw new Error(subscriptionWriteFailureCode(error), { cause: error });
@@ -8187,7 +8303,7 @@ app.whenReady().then(() => {
     const next = discardOrphanedSubscriptions();
     syncDockSurfaces();
     notifyPeerWindowOfSubscriptions(event.sender, next);
-    return next;
+    return settingsForWebContents(next, event.sender);
   });
 
   ipcMain.handle('subscriptions:save', async (event, subscriptions, base) => {
@@ -8195,7 +8311,7 @@ app.whenReady().then(() => {
       const next = await saveSubscriptions(subscriptions, base);
       syncDockSurfaces();
       notifyPeerWindowOfSubscriptions(event.sender, next);
-      return next;
+      return settingsForWebContents(next, event.sender);
     } catch (error) {
       // A 409 conflict caches the Hub's newer list before throwing; push it to
       // the peer window too, because later stats frames carrying that version
@@ -8355,7 +8471,7 @@ app.whenReady().then(() => {
     await finishPluginChange?.();
     // Other settings writes may finish while this visibility projection waits.
     // Return the latest saved selection rather than restoring an older one.
-    return settingsForRenderer();
+    return settingsForWebContents(settingsForRenderer(), event.sender);
   });
   async function applyCredentialSettingsPatch(patch, { provider }) {
     const refreshes = [];
@@ -8649,6 +8765,8 @@ app.whenReady().then(() => {
       claudePrepaidBalanceEnabled: parseBoolean(patch.claudePrepaidBalanceEnabled ?? settings.claudePrepaidBalanceEnabled, true),
       claudeCliFallbackEnabled: parseBoolean(patch.claudeCliFallbackEnabled ?? settings.claudeCliFallbackEnabled, true),
       antigravityQuotaSource: normalizeAntigravityQuotaSource(patch.antigravityQuotaSource ?? settings.antigravityQuotaSource),
+      antigravityAccountAliases: patch.antigravityAccountAliases === undefined
+        ? settings.antigravityAccountAliases : normalizeAntigravityAccountAliases(patch.antigravityAccountAliases),
       codexResetForecastEnabled: parseBoolean(patch.codexResetForecastEnabled ?? settings.codexResetForecastEnabled, false),
       workbuddyQuotaTotalEnabled: parseBoolean(patch.workbuddyQuotaTotalEnabled ?? settings.workbuddyQuotaTotalEnabled, false),
       showCodexAdditionalLimits: parseBoolean(patch.showCodexAdditionalLimits ?? settings.showCodexAdditionalLimits, true),
@@ -8695,7 +8813,7 @@ app.whenReady().then(() => {
       contentRuntime.beforeDestinationChange(syncContentContext(nextSettingsState));
       nextSettingsState.syncContentState = normalizeSyncContentState(settings.syncContentState);
       settings = nextSettingsState;
-      saveSettings({ throwOnError: true });
+      saveSettings({ throwOnError: true, updateAntigravityAliases: patch.antigravityAccountAliases !== undefined });
     } catch (error) {
       // Keep any OFF/cleanup journal already committed by the preflight.
       settings = { ...previousSettingsState,
@@ -8815,6 +8933,9 @@ app.whenReady().then(() => {
       // Re-project the cached aggregate immediately. The Hub can be offline and
       // therefore may not send another frame after this local-only setting changes.
       refreshLimitStatsPresentation();
+    }
+    if (JSON.stringify(settings.antigravityAccountAliases) !== JSON.stringify(previousSettingsState.antigravityAccountAliases)) {
+      sendStatsPresentationToRenderer();
     }
     if (JSON.stringify(settings.modelAliases) !== JSON.stringify(previousSettingsState.modelAliases)
       || settings.modelAliasGrouping !== previousSettingsState.modelAliasGrouping) {
@@ -9180,6 +9301,10 @@ app.whenReady().then(() => {
       .catch((error) => ({ ok: false, error: error.message }));
   });
   ipcMain.handle('app:openUserData', () => shell.openPath(app.getPath('userData')));
+  ipcMain.handle('app:openConfig', (event) => {
+    if (event.sender !== mainWindow?.webContents || !settingsPath) return false;
+    return shell.openPath(settingsPath);
+  });
   ipcMain.handle('antigravity:accounts', () => antigravityAccountsForRenderer());
   ipcMain.handle('workbuddy:accounts', () => workbuddyAccountsForRenderer());
   ipcMain.handle('workbuddy:addAccount', (_event, realm) => workbuddyAccountOperation((service) => service.addAccount(realm)));
@@ -9376,7 +9501,9 @@ app.whenReady().then(() => {
     return true;
   });
   ipcMain.handle('dashboard:getHistory', (_event, options) => getDashboardHistory(options));
-  ipcMain.handle('stats:fixedPeriod', (_event, ...args) => getSyncedFixedPeriod(...args));
+  ipcMain.handle('stats:fixedPeriod', (event, snapshotId, source, selection, deviceId) => (
+    getSyncedFixedPeriod(snapshotId, source, selection, deviceId, event.sender === mainWindow?.webContents)
+  ));
   ipcMain.on('dashboard:ready', (event) => {
     const win = BrowserWindow.fromWebContents(event.sender);
     if (!win || win !== dashboardWindow || win.isDestroyed()) return;
@@ -9422,11 +9549,11 @@ app.whenReady().then(() => {
       pluginRuntime = createPluginRuntime({
         fetchImpl: electronLimitsFetch(),
         onLimitsChanged: pluginQuotaChanged,
-        getAppSettings: settingsForRenderer,
+        getAppSettings: () => withoutAntigravityAccountAliases(settingsForRenderer()),
         electron: { app, BrowserWindow, utilityProcess: require('electron').utilityProcess, Notification, ipcMain, nativeImage, nativeTheme, session, shell, dialog },
         userDataDir: app.getPath('userData'),
         getSettings: () => settings,
-        applySettingsPatch,
+        applySettingsPatch: (patch) => withoutAntigravityAccountAliases(applySettingsPatch(withoutAntigravityAccountAliases(patch || {}))),
         persistPluginStates: (states) => {
           settings = { ...settings, pluginStates: normalizePluginStates(states) };
           saveSettings({ throwOnError: true });

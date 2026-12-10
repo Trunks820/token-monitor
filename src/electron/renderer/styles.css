@@ -9511,6 +9511,92 @@ html.native-liquid-glass .view-switcher-menu-item { border-radius: 9px; }
 .row-body {
   min-width: 0;
 }
+.antigravity-usage-list {
+  display: grid;
+  min-width: 0;
+  gap: 4px;
+  font-size: 0.6875rem;
+  line-height: 1.35;
+}
+.antigravity-tool-accounts {
+  margin: 6px 0 4px 12px;
+  padding-left: 8px;
+  border-left: 1px solid var(--row-divider);
+  cursor: default;
+}
+.antigravity-usage-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 8px;
+}
+.antigravity-tool-accounts .antigravity-usage-row {
+  grid-template-columns: minmax(0, 1fr) minmax(18px, 26%) auto;
+  align-items: center;
+}
+.antigravity-usage-label,
+.antigravity-limit-alias {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.antigravity-usage-value,
+.antigravity-limit-active-usage {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.antigravity-usage-value {
+  text-align: right;
+}
+.antigravity-usage-unattributed,
+.antigravity-limit-active-usage {
+  color: var(--muted);
+}
+.antigravity-usage-track {
+  height: 3px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--row-divider);
+}
+.antigravity-usage-track > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: color-mix(in srgb, var(--antigravity-usage-color) 62%, transparent);
+}
+.antigravity-usage-unattributed .antigravity-usage-track > span {
+  background: color-mix(in srgb, var(--muted) 65%, transparent);
+}
+.antigravity-usage-hint {
+  justify-self: start;
+  max-width: 100%;
+  overflow: hidden;
+  padding: 1px 0;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.antigravity-usage-hint:is(:hover, :focus-visible) {
+  color: var(--text);
+  text-decoration: underline;
+}
+.antigravity-limit-accounts {
+  padding-top: 6px;
+  border-top: 1px solid var(--row-divider);
+}
+.antigravity-limit-alias,
+.antigravity-limit-active-usage {
+  font-size: 0.6875rem;
+}
+.antigravity-limit-alias {
+  font-weight: 600;
+}
 .row-accordion {
   display: grid;
   grid-template-rows: 0fr;
