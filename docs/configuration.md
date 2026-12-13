@@ -62,6 +62,30 @@ The `⇧` button in the title bar cycles the window behavior.
 
 ---
 
+## Local daily ledger (desktop only)
+
+With the widget closed, add a `ledgerExport` object to the local `settings.json` and restart. The export is disabled by default. Use a different short device ID on each machine (letters, digits, underscores and hyphens, starting with a letter or digit). IDs are lowercased. Choose a dedicated local or synced directory.
+
+```json
+{
+  "ledgerExport": {
+    "enabled": true,
+    "deviceId": "office",
+    "outputDir": "C:/Ledger",
+    "gitPush": false,
+    "days": 7,
+    "intervalMinutes": 30,
+    "timeZone": "Asia/Shanghai"
+  }
+}
+```
+
+Keep History enabled. Each `tm-<deviceId>-<YYYY-MM-DD>.json` contains a rolling snapshot (1–31 calendar days), not a delta. Import the newest snapshot per device or replace rows by device and date; never sum overlapping files. The configured timezone determines the filename, window and timestamp, but cannot rebucket existing daily History. Match the collection timezone for aligned days. When `gitPush` is `true` and `outputDir` is a Git clone, each updated snapshot file is staged, committed, rebased onto `origin/main` (when present) and pushed in the background.
+
+Schema version 1 includes local tokens and API-equivalent USD costs by day, client, model and Antigravity alias. Unmapped usage goes to `__unattributed__`. Use non-identifying aliases. Hub peers are excluded. Anyone with folder access can read these summaries. Changed snapshots are written at the configured interval, on manual refresh, on date rollover and at normal quit. Files are overwritten directly, so readers should retry an incomplete JSON read.
+
+---
+
 ## Headless agent & hub (`.env`)
 
 The agent and hub have no UI. Configure them with a `.env` file in the project root (copy it from `.env.example`):

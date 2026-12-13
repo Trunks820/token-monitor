@@ -166,6 +166,8 @@ const { applyInitialLimitProviderSeed } = require('./initialLimitProviderSeed');
 const { applyCodexAdditionalLimitsMigration } = require('./codexAdditionalLimitsMigration');
 const { applyActivityPatch, materializeActivity } = require('../shared/sessionActivityProjection');
 const { createDeviceRuntime } = require('../shared/usage/deviceRuntime');
+const { normalizeLedgerExport } = require('../shared/ledgerExport');
+const { createLedgerExporter } = require('./ledgerExport');
 const { externalAgentActive } = require('../shared/usage/agentPid');
 const { createDiagnosticJournal } = require('../shared/diagnosticJournal');
 const { createDiagnosticReportGenerator } = require('./diagnostics');
@@ -793,6 +795,7 @@ function defaultSettings() {
     claudeCliFallbackEnabled: true,
     antigravityQuotaSource: 'cli',
     antigravityAccountAliases: {},
+    ledgerExport: normalizeLedgerExport(),
     // The key OpenCode stores for itself needs no setup, so tracking it is the
     // default. This turns that off for a machine that is signed in to an account
     // the user does not want reported.
@@ -971,7 +974,7 @@ function collectorWeekStartsOn() {
 function electronUsageConfig(errorPrefix, { synced = false } = {}) {
   return usageConfigFromSettings(settings, {
     nativeRangesEnabled: true,
-    dailySessionSyncEnabled: synced && settings?.hubMode !== 'icloud',
+    dailySessionSyncEnabled: (synced && settings?.hubMode !== 'icloud') || settings?.ledgerExport?.enabled === true,
     agentVersion: appVersion(),
     agentRuntime: 'electron-widget',
     deferAntigravityStartupSync: true,
@@ -2211,6 +2214,7 @@ function readSettings() {
     merged.claudeCliFallbackEnabled = parseBoolean(merged.claudeCliFallbackEnabled, true);
     merged.antigravityQuotaSource = normalizeAntigravityQuotaSource(saved.antigravityQuotaSource);
     merged.antigravityAccountAliases = normalizeAntigravityAccountAliases(saved.antigravityAccountAliases);
+    merged.ledgerExport = normalizeLedgerExport(saved.ledgerExport);
     delete merged.antigravityLocalLimitsEnabled;
     merged.codexResetForecastEnabled = parseBoolean(merged.codexResetForecastEnabled, false);
     merged.workbuddyQuotaTotalEnabled = parseBoolean(merged.workbuddyQuotaTotalEnabled, false);
@@ -2441,10 +2445,14 @@ function syncAntigravityAccountAliases(discoveredEmails = []) {
 
 function saveSettings(options = {}) {
   const previousSettings = cloneSettingsSnapshot(persistedSettingsSnapshot || settings);
+  const saved = settings.ledgerExport || settings.antigravityAccountAliases ? readAntigravityAliasSettings() : null;
+  if (saved && Object.hasOwn(saved, 'ledgerExport')) {
+    settings.ledgerExport = normalizeLedgerExport(saved.ledgerExport);
+    previousSettings.ledgerExport = settings.ledgerExport;
+  }
   // Other settings writes can occur while the aliases are being edited.
   if (!options.updateAntigravityAliases
     && JSON.stringify(settings.antigravityAccountAliases) === JSON.stringify(previousSettings.antigravityAccountAliases)) {
-    const saved = readAntigravityAliasSettings();
     if (saved) {
       const aliases = normalizeAntigravityAccountAliases(saved.antigravityAccountAliases);
       settings.antigravityAccountAliases = aliases;
@@ -2835,6 +2843,7 @@ let sseRetryTimer = null;
 let streamConnected = false;
 let streamFailure = null;
 let lastCollectedDevice = null;
+const exportLedger = createLedgerExporter(antigravityAttribution);
 // Before the first scan, the cold-start seed already carries the replayed archive.
 const localArchivedSessionCount = createLocalArchivedSessionCounter(() => lastCollectedDevice || anchorSeedDevice);
 let latestHubStats = null;
@@ -4459,6 +4468,7 @@ async function startIcloudCollector() {
           syncUploadIntervalMs: 0
         };
         lastCollectedDevice = { ...visibleSummary, receivedAt: new Date().toISOString() };
+        exportLedger(lastCollectedDevice, settings.ledgerExport, 'update');
         const retiredDeviceIds = settings.icloudRetiredDeviceIds || [];
         const written = await runtime.writeDevice(visibleSummary, { retiredDeviceIds });
         if (written && icloudRequestIsCurrent() && settings.deviceId === visibleSummary.deviceId) {
@@ -4541,6 +4551,7 @@ function startSyncCollector() {
         syncUploadIntervalMs: syncUploadIntervalMs()
       };
       lastCollectedDevice = { ...visibleSummary, receivedAt: new Date().toISOString() };
+      exportLedger(lastCollectedDevice, settings.ledgerExport, 'update');
       requestSyncDisplayStats({
         reason: 'local',
         at: new Date().toISOString(),
@@ -4582,6 +4593,7 @@ function startHostCollector() {
       if (isExternalAgentActive()) { usageTransform.forget(); return; }
       const visibleSummary = summary;
       lastCollectedDevice = { ...visibleSummary, receivedAt: new Date().toISOString() };
+      exportLedger(lastCollectedDevice, settings.ledgerExport, 'update');
       if (!embeddedHub) return;
       const handle = embeddedHub;
       const uploadIdentity = getSyncContentRuntime().status().identity;
@@ -5413,6 +5425,7 @@ function startLocalCollector() {
       const visibleSummary = summary;
       localDevice = { ...visibleSummary, receivedAt: new Date().toISOString() };
       lastCollectedDevice = localDevice;
+      exportLedger(lastCollectedDevice, settings.ledgerExport, 'update');
       localStats = composeLocalOnlySummary(localDevice, (stats) => {
         withHistoryPreview(stats, [localDevice]);
         attachLocalNativeViews(stats, localDevice);
@@ -5650,6 +5663,9 @@ function assertPluginSkinRequest(event, patch) {
   if (Object.hasOwn(patch, 'pluginAuthorSkin')) throw new Error('author skin snapshots are host-owned');
   if (!Object.hasOwn(patch, 'pluginSkinRef')) return;
   if (Object.keys(patch).length !== 1 && !(patch.pluginSkinRef === null && Object.keys(patch).every(key => ['pluginSkinRef', 'themeColors', 'themeBase', 'macGlassFollowSystem'].includes(key)))) throw new Error('plugin skin selection must be a standalone command');
+  if (patch.pluginSkinRef === null && (patch.themeBase === 'dark' || patch.themeBase === 'light')
+    && patch.macGlassFollowSystem === false && !dashboardWindow?.isDestroyed()
+    && event.sender === dashboardWindow?.webContents && event.senderFrame === event.sender.mainFrame) return;
   if (!mainWindow || mainWindow.isDestroyed() || event.sender !== mainWindow.webContents
     || !event.senderFrame || event.senderFrame !== event.sender.mainFrame) throw new Error('plugin skin selection requires the main window');
 }
@@ -5667,6 +5683,7 @@ function settingsForRenderer() {
   delete rendererSettings.limitAccountPresentationCacheIdentity;
   delete rendererSettings.limitAccountPresentationPending;
   delete rendererSettings.syncContentState;
+  delete rendererSettings.ledgerExport;
   delete rendererSettings.pluginSkinRef;
   // Usage retained for untracked clients: only the collector transform reads
   // it, and it is most of the settings payload a renderer would clone and keep.
@@ -7341,6 +7358,9 @@ function scanFullUsage() {
     reportHistoryOutcome: true,
     onLimitsError: (error) => console.log(`[limits-runtime] manual refresh failed: ${error.message}`)
   }).then((outcome) => {
+    if (settings.ledgerExport?.enabled && runtime === deviceRuntimeHandle) {
+      exportLedger(lastCollectedDevice, settings.ledgerExport, 'manual');
+    }
     if (!outcome?.ok) return 'failed';
     return reconcileHistory && outcome.historyFailed ? 'historyFailed' : 'done';
   }).finally(() => {
@@ -7413,6 +7433,9 @@ async function fetchStats(options = {}) {
     if (collected === false && todayOnly && (fullScanInProgress || scanRevision !== fullUsageScanRevision)
       && runtime === deviceRuntimeHandle && ownsUsageRuntime()) {
       await runManualDeviceRefresh(runtime, manualOptions);
+    }
+    if (settings.ledgerExport?.enabled && manualOptions.refreshUsage && runtime === deviceRuntimeHandle) {
+      exportLedger(lastCollectedDevice, settings.ledgerExport, 'manual');
     }
   }
   if (mode === 'local') {
@@ -8168,6 +8191,7 @@ function resumeScreenUi() {
 
 app.whenReady().then(() => {
   ensureSettingsLoaded();
+  setInterval(() => exportLedger(lastCollectedDevice, settings.ledgerExport, 'timer'), 60000).unref();
   powerMonitor.on('lock-screen', suspendScreenUi);
   powerMonitor.on('unlock-screen', resumeScreenUi);
   void sessionProxy.apply();
@@ -8530,6 +8554,7 @@ app.whenReady().then(() => {
     delete normalizedPatch.workbuddyLocalAppEnabled;
     delete normalizedPatch.customModelPricing;
     delete normalizedPatch.syncContentState;
+    delete normalizedPatch.ledgerExport;
     delete normalizedPatch.syncContentStatus;
     delete normalizedPatch.syncContentBase;
     delete normalizedPatch.pluginStates;
@@ -9695,6 +9720,7 @@ app.on('render-process-gone', (_event, contents, details) => {
 // then keep performQuit synchronous through to the exit. No preventDefault:
 // taking the quit over would cancel an OS-initiated logout or restart on macOS.
 app.on('before-quit', () => {
+  if (settings?.ledgerExport?.enabled) exportLedger(lastCollectedDevice, settings.ledgerExport, 'quit');
   quitRequested = true;
   cancelMainWindowHibernate();
   idleHeapCollector?.stop();
