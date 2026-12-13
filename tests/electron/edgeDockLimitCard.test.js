@@ -934,7 +934,7 @@ test('Home rows, text and bars use the plan text rendered by Limits account rows
     [false, true].map((stale) => ({ provider: 'opencode', status: 'unauthorized', stale, accountLabel: 'Work profile', planLabel: 'Zen' }))
   ];
   const app = fs.readFileSync(path.join(root, 'src/electron/renderer/app.js'), 'utf8');
-  const start = app.indexOf('function homeLimitRows()');
+  const start = app.indexOf('function homeLimitRows(');
   const end = app.indexOf('function homeLimitWindowLabel(', start);
   const renderStart = app.indexOf('function renderHomeLimitModule()');
   const renderEnd = app.indexOf('function renderHomeModelModule(', renderStart);

@@ -25,7 +25,7 @@ function resolveHomeRows(providers, settings = {}) {
   });
   const ids = [...new Set(providers.map((provider) => provider.provider))];
   const app = read('src/electron/renderer/app.js');
-  const start = app.indexOf('function homeLimitRows()');
+  const start = app.indexOf('function homeLimitRows(');
   const end = app.indexOf('function homeLimitWindowLabel(', start);
   return vm.runInNewContext(`${app.slice(start, end)}; homeLimitRows();`, {
     accountSlotLists: {},
@@ -652,7 +652,7 @@ test('Home account display count defaults to three and is configurable', () => {
   assert.match(main, /homeLimitAccountCount: HOME_LIMIT_ACCOUNT_COUNT_DEFAULT/);
   assert.match(main, /merged\.homeLimitAccountCount = normalizeHomeLimitAccountCount\(merged\.homeLimitAccountCount\)/);
   assert.match(main, /homeLimitAccountCount: normalizeHomeLimitAccountCount\(patch\.homeLimitAccountCount \?\? settings\.homeLimitAccountCount\)/);
-  assert.match(app, /limit: state\.settings\?\.homeLimitAccountCount \?\? 3/);
+  assert.match(app, /limit: allWindows \? Infinity : state\.settings\?\.homeLimitAccountCount \?\? 3/);
   const renderSettings = app.slice(app.indexOf('function renderHomeLimitSettings'), app.indexOf('function renderHomeLimitProviderList'));
   assert.match(renderSettings, /countInput\.type = 'number'/);
   assert.match(renderSettings, /countInput\.min = '1'/);

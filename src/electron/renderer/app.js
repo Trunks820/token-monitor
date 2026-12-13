@@ -407,8 +407,7 @@ state.sessionRowsCache = null;
 let directBreakdownOverride = null;
 state.homeActivitySettingsExpanded = false;
 state.settingsSections = Object.fromEntries(SETTINGS_SECTION_IDS.map((id) => [id, false]));
-// Mirrors defaultSettings(): Linux keeps denser glass because it has no system blur.
-const defaultAppearance = { glassOpacity: /\bLinux\b/.test(navigator.userAgent) ? 68 : 35, glassBlur: 0, backgroundImageOpacity: 28, zoomFactor: 1, systemGlass: true, windowsBackdrop: 'acrylic', macBackdrop: 'vibrancy', reduceMotion: 'system', tokenNumberAnimation: 'roll', showLiveDot: true, showToolIcons: true, titleIconOnly: true, showCompactTotalTokens: false, detailTokensUseCompactUnits: false, showLiveTokenRate: false, liveTokenRateScope: 'all', compactTokenUnits: 'western', settingsInTitlebar: false };
+const defaultAppearance = { glassOpacity: 85, glassBlur: 0, backgroundImageOpacity: 28, zoomFactor: 1, systemGlass: false, windowsBackdrop: 'acrylic', macBackdrop: 'vibrancy', reduceMotion: 'system', tokenNumberAnimation: 'roll', showLiveDot: true, showToolIcons: true, titleIconOnly: true, showCompactTotalTokens: true, detailTokensUseCompactUnits: true, showLiveTokenRate: true, liveTokenRateScope: 'all', compactTokenUnits: 'western', settingsInTitlebar: false };
 const nativeGlassTintSettings = [['macGlassTint', 'liquid-glass'], ['macClearGlassTint', 'liquid-glass-clear']];
 let nativeMaterialState = glassRenderingApi.normalizeNativeMaterialState();
 let nativeMaterialRevision = 0;
@@ -424,6 +423,7 @@ let viewSwitcherHoverCloseTimer = null;
 let viewSwitcherRenderKey = '';
 const els = {
   liveTokenRateCard: document.getElementById('liveTokenRateCard'),
+  widgetQuotaZone: document.getElementById('widgetQuotaZone'),
   liveTokenRateCardBody: document.getElementById('liveTokenRateCardBody'),
   sessionToolSubtotal: document.getElementById('sessionToolSubtotal'),
   sessionToolSubtotalLabel: document.getElementById('sessionToolSubtotalLabel'),
@@ -1378,7 +1378,7 @@ function renderLiveTokenRate(openingCard = false) {
   }
   const { reading, secondary, entries } = details;
   const idle = !sample || sample.idle === true;
-  els.liveTokenRateValue.textContent = reading;
+  els.liveTokenRateValue.textContent = burn ? details.value + '/m' : reading;
   els.liveTokenRate.dataset.mode = mode;
   els.liveTokenRate.classList.toggle('is-idle', idle);
   if (idle) els.liveTokenRate.classList.remove('is-fresh');
@@ -1407,17 +1407,11 @@ function renderLiveTokenRate(openingCard = false) {
 }
 
 function syncLiveTokenRateFooterState() {
-  const footer = els.liveTokenRate?.closest('.footer');
-  if (!footer) return;
-  const enabled = state.settings?.showLiveTokenRate === true;
-  const obscured = !els.toolDetailFooter?.classList.contains('hidden')
-    || !els.projectBreakdownFooter?.classList.contains('hidden')
-    || !els.appUpdatePill?.classList.contains('hidden');
-  footer.classList.toggle('live-token-rate-enabled', enabled);
-  footer.classList.toggle('live-token-rate-obscured', enabled && obscured);
-  els.liveTokenRate.tabIndex = enabled && !obscured ? 0 : -1;
-  els.liveTokenRate.setAttribute('aria-hidden', String(!enabled || obscured));
-  if (!enabled || obscured) els.liveTokenRateCard?.hidePopover();
+  if (!els.liveTokenRate) return;
+  const visible = state.settings?.showLiveTokenRate === true && state.breakdown === 'home' && !isSettingsPanelOpen();
+  els.liveTokenRate.tabIndex = visible ? 0 : -1;
+  els.liveTokenRate.setAttribute('aria-hidden', String(!visible));
+  if (!visible) els.liveTokenRateCard?.hidePopover();
 }
 
 function tokenRateText(rate, burn) {
@@ -1517,8 +1511,14 @@ function compactMonthLabel(label) {
 }
 function currentCurrency() { return currencyApi.normalizeCurrency(state.settings?.currency); }
 function formatCost(value, unpricedTokens) {
-  return usageAttributionRowsApi.usageCostLabel(value, unpricedTokens,
-    (cost) => currencyApi.formatCurrencyFromUsd(cost, currentCurrency()), formatNumber, t('usage.unpricedTokens'));
+  return usageAttributionRowsApi.usageCostLabel(value, unpricedTokens, (cost) => {
+    const raw = currencyApi.formatCurrencyFromUsd(cost, currentCurrency());
+    const normalized = raw.replace(/(\d+)\.(\d{3,})/, (match) => {
+      const amount = Number(match);
+      return Number.isFinite(amount) && amount >= 0.01 ? amount.toFixed(2) : match;
+    });
+    return normalized.replace(/\d+(?=\.)/, digits => Number(digits).toLocaleString('en-US'));
+  }, formatNumber, t('usage.unpricedTokens'));
 }
 function setTotalCost(cost, unpricedTokens, available = true, host = els.cost) {
   let label = host.querySelector('.usage-cost-value');
@@ -3165,6 +3165,7 @@ function updateRow(row, { name, subtitle, subtitleIdentity, subagentCountLabel, 
   valueEl.dataset.motionValue = String(Number(value) || 0);
   row.dataset.motionValue = String(Number(value) || 0);
   const costEl = row.querySelector('.row-cost');
+  costEl.title = t('widget.cost');
   const costLabelText = formatCost(cost || 0, unpricedTokens);
   costEl.textContent = unpricedTokens > 0 ? (cost > 0 ? `${formatCost(cost)} + ?` : '—') : costLabelText;
   costEl.setAttribute('aria-label', costLabelText);
@@ -3696,6 +3697,13 @@ function renderRows(rows, { incompleteHint = '', fromSearch = false, reuseToolFi
       const row = current.get(rowData.key);
       if (!row) continue;
       const fingerprint = nextFingerprints.get(rowData.key);
+      if (state.breakdown === 'tool' || state.breakdown === 'model') {
+        const brand = state.breakdown === 'model' ? modelVendorFor(rowData.key) || rowData.key : rowData.key;
+        rowData.color = widgetColor(brand, rowData.color);
+        row.style.setProperty('--brand', rowData.color);
+        const total = state.stats.periods[state.period]?.totalTokens;
+        row.querySelector('.row-metrics').dataset.share = total ? formatPercent(rowData.value * 100 / total) : '';
+      }
       if (rowRenderFingerprints.get(row) === fingerprint) continue;
       updateRow(row, { ...rowData, barValue: rowData.barValue ?? rowData.value, max });
       if (rowData.key === 'antigravity') renderAntigravityToolUsage(row, rowData.antigravityAccounts, rowData.color);
@@ -3897,7 +3905,7 @@ function antigravityAccountUsageNodes({ rows, unmappedCount }, showBars = false)
 
 function renderAntigravityToolUsage(row, accounts, color) {
   let list = row.querySelector('.antigravity-tool-accounts');
-  const nodes = accounts ? antigravityAccountUsageNodes(accounts, true) : [];
+  const nodes = accounts ? widgetAccountRows(accounts, false) : [];
   if (nodes.length === 0) {
     if (list) rendererDom.clear(list);
     list?.remove();
@@ -6688,7 +6696,7 @@ async function loadHomeHistory() {
     // Only ever one fetch in flight (homeHistoryBusy), so the response is the freshest
     // history at invoke time and can be taken as-is — no older reply can land on top of
     // a newer one.
-    fetchedHistory = await window.tokenMonitor.getDashboardHistory();
+    fetchedHistory = await window.tokenMonitor.getDashboardHistory({ localOnly: true });
     resolved = true;
   } catch (error) {
     console.log(`[home] history failed: ${error.message}`);
@@ -7503,7 +7511,7 @@ function homeModuleShell(kind, title, viewId, meta = '') {
   return { module, body };
 }
 
-function homeLimitRows() {
+function homeLimitRows(allWindows = false) {
   const enabled = enabledLimitProviderSet();
   const providerOrder = state.settings?.homeLimitProviderOrder || state.settings?.limitProviderOrder;
   const providerOptions = limitProviderOrderApi.orderedLimitProviders(desktopLimitProviders(), providerOrder);
@@ -7514,7 +7522,7 @@ function homeLimitRows() {
   // The row layout lists every window the user still shows; the classic Text /
   // Progress bars layouts keep their compact pick of at most two per account.
   // Hidden rows go first either way, so each pick sees only the shown ones.
-  const compact = homeModulePreferencesApi.resolveHomeLimitDisplayMode(state.settings?.homeLimitDisplayMode) !== 'rows';
+  const compact = !allWindows && homeModulePreferencesApi.resolveHomeLimitDisplayMode(state.settings?.homeLimitDisplayMode) !== 'rows';
   return homeOverviewApi.homeLimitAccountsForProviders({
     providers: limitWindowsView.collapseWorkbuddyAccounts(desktopLimitRecords()).map((provider) => {
       // An install still carrying the retired `showCodexAdditionalLimits: false`
@@ -7528,7 +7536,7 @@ function homeLimitRows() {
         resetCredits: limitUsageItemsApi.hiddenUsageItemSet(state.settings?.limitProviderHiddenItems, provider.provider).has('resets')
           ? null
           : provider.resetCredits,
-        windows: compact
+        windows: allWindows && provider.provider !== 'antigravity' ? shown : compact
           ? limitProviderPresentationApi.limitProviderCompactWindows(provider, shown)
           : limitProviderPresentationApi.limitProviderHomeWindows(provider, shown)
       };
@@ -7539,7 +7547,7 @@ function homeLimitRows() {
     isWindowHidden,
     compact,
     colors: { ...clientColors, factory: clientColors.droid },
-    limit: state.settings?.homeLimitAccountCount ?? 3,
+    limit: allWindows ? Infinity : state.settings?.homeLimitAccountCount ?? 3,
     sort: hasConfiguredOrder ? 'configured' : 'remaining',
     orderedAccountProviders: [...new Set([...Object.keys(accountSlotLists), ...Object.keys(state.settings?.limitAccountPresentation || {})])],
     accountPlan: (provider, index, providerEntries) => limitWindowsView.limitAccountPlan(provider, {
@@ -9599,9 +9607,279 @@ function renderSubscriptionsPanel() {
   playSubscriptionFigures();
 }
 
+function widgetNode(tag, className, text) {
+  const node = document.createElement(tag);
+  node.className = className;
+  if (text != null) node.textContent = text;
+  return node;
+}
+
+function widgetColor(key, fallback) {
+  const id = String(key).toLowerCase();
+  if (/claude|anthropic/.test(id)) return 'var(--brand-claude)';
+  if (/gemini|antigravity|google/.test(id)) return 'var(--brand-gemini)';
+  if (/codex|openai|gpt/.test(id)) return 'var(--brand-codex)';
+  if (/grok|xai/.test(id)) return 'var(--brand-grok)';
+  if (/deepseek|dsh/.test(id)) return 'var(--brand-dsh)';
+  return fallback || 'var(--secondary)';
+}
+
+function widgetTokens(value) {
+  return compactTokenApi.formatCompactTokens(value, effectiveCompactTokenUnits(), currentLocale(), { style: 'tray' });
+}
+
+
+function widgetCost(cost, unpricedTokens) {
+  const node = widgetNode('span', 'widget-cost', cost == null || (unpricedTokens > 0 && !cost) ? '—' : formatCost(cost));
+  node.title = t('widget.cost');
+  return node;
+}
+
+function widgetPeriodLabel() {
+  return t(state.period === 'allTime' ? 'widget.allTime' : periodLabelKey(state.period));
+}
+
+function widgetAccountRows({ rows, activeAlias, unmappedCount }, showUnused) {
+  const used = rows.filter(account => account.tokens > 0 || account.costUsd > 0);
+  const nodes = used.map(account => {
+    const row = widgetNode('div', 'widget-account');
+    const label = widgetNode('span', 'account-label', account.unattributed ? t('antigravity.accountUsage.unattributed') : account.label);
+    label.title = label.textContent;
+    if (account.key === activeAlias && !account.unattributed) row.append(widgetNode('i', 'widget-dot'));
+    const tokens = widgetNode('b', '', widgetTokens(account.tokens));
+    tokens.title = formatNumber(account.tokens);
+    row.classList.toggle('unattributed', account.unattributed);
+    row.append(label, widgetNode('span', 'account-share', (account.share * 100).toFixed(1) + '%'), tokens, widgetCost(account.costUsd));
+    return row;
+  });
+  if (showUnused && state.period === 'today' && !state.periodLoadingReason) {
+    const aliases = state.stats?.antigravityAccounts?.aliases || Object.values(state.settings?.antigravityAccountAliases || {});
+    const unused = aliases.filter(alias => alias && !used.some(account => account.key === alias));
+    if (unused.length) nodes.push(widgetNode('div', 'widget-unused', t('widget.unused', { names: unused.join(' · ') })));
+  }
+  if (unmappedCount) {
+    const button = widgetNode('button', 'antigravity-usage-hint', t('widget.unmapped', { count: unmappedCount }));
+    button.type = 'button';
+    button.addEventListener('click', () => { void window.tokenMonitor.openConfig(); });
+    nodes.push(button);
+  }
+  return nodes;
+}
+
+function widgetReset(quota, percent = quota.remainingPercent) {
+  const remaining = limitProviderPresentationApi.limitResetRemainingMs(quota.resetsAt);
+  if (remaining == null) return percent === 0 ? t('widget.empty') : quota.resetDescription || '—';
+  const minutes = Math.max(1, Math.ceil(remaining / 60000));
+  const hours = Math.floor(minutes / 60);
+  const time = hours >= 24 ? t('widget.days', { days: Math.floor(hours / 24), hours: hours % 24 })
+    : hours > 0 ? t('widget.hours', { hours, minutes: minutes % 60 })
+      : t('widget.minutes', { minutes });
+  return t('widget.reset', { time });
+}
+
+function quotaRing(percent) {
+  const ring = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  ring.setAttribute('viewBox', '0 0 54 54');
+  ring.setAttribute('aria-hidden', 'true');
+  ring.innerHTML = '<circle cx="27" cy="27" r="24.5"/><circle cx="27" cy="27" r="24.5" pathLength="100"/>';
+  if (percent > 0) ring.lastChild.setAttribute('stroke-dasharray', Math.min(100, percent) + ' 100');
+  else ring.lastChild.remove();
+  return ring;
+}
+
+function renderWidgetQuotas() {
+  const accounts = state.stats && enabledLimitProviderSet().size ? homeLimitRows(true) : [];
+  const lanes = accounts.flatMap(({ providerId, windows, color }) => windows.flatMap(quota => {
+    const disabledAntigravityLane = providerId === 'antigravity' && quota.remainingPercent == null && quota.showMeter === false;
+    const percent = disabledAntigravityLane ? 0 : quota.remainingPercent;
+    if (percent == null && !quota.value && !isCreditsWindow(quota)) return [];
+    const pool = providerId === 'antigravity' && limitProviderPresentationApi.antigravityQuotaWindow(quota);
+    const group = pool ? pool.groupLabel.replace(/^Claude.*$/i, 'Claude') : clientLabels[providerId] || providerId;
+    const cycle = quota.kind === 'weekly' ? t('widget.week') : quota.windowMinutes === 300 || quota.kind === 'session' && !quota.windowMinutes ? '5h' : homeLimitWindowLabel(quota, providerId, windows);
+    const label = quota.additional ? homeLimitWindowLabel(quota, providerId, windows) : group + ' ' + cycle;
+    const rank = providerId === 'codex' ? 0 : providerId === 'antigravity' ? (/claude/i.test(group) ? 2 : 1) : 3;
+    return [{ quota, percent, label, rank, color: widgetColor(group, color) }];
+  })).sort((left, right) => left.rank - right.rank);
+  const rings = document.getElementById('quotaRings');
+  const micro = document.getElementById('capsuleQuotas');
+  els.widgetQuotaZone.hidden = !lanes.length;
+  document.getElementById('quotaHeading').textContent = accounts.some(account => account.providerId === 'codex') ? 'Codex' : '';
+  const badge = document.getElementById('activeAccount');
+  const provider = desktopLimitRecords().find(record => record.provider === 'antigravity');
+  badge.hidden = !accounts.some(account => account.providerId === 'antigravity');
+  const email = provider?.accountEmail;
+  const identity = state.stats?.antigravityAccounts?.activeAlias || antigravityQuotaAlias(provider)
+    || (state.settings?.maskLimitAccountEmails && email ? accountIdentityApi.maskEmailAddress(email) : email);
+  badge.textContent = ['Antigravity', identity].filter(Boolean).join(' · ');
+  rings.style.setProperty('--columns', Math.max(1, lanes.length));
+  micro.classList.toggle('dense', lanes.length > 5);
+  const cards = [];
+  const pills = [];
+  for (const { quota, percent, label, color } of lanes) {
+    const low = percent != null && percent <= 20;
+    const value = quota.value || (isCreditsWindow(quota) ? formatHomeLimitWindowValue(quota, false) : formatPercent(percent));
+    const reset = widgetReset(quota, percent);
+    const card = widgetNode('div', 'ring-card widget-card');
+    const pill = widgetNode('span', 'micro-quota');
+    for (const node of [card, pill]) {
+      node.classList.toggle('low', low);
+      node.style.setProperty('--brand', color);
+      node.title = [label, value, reset].join(' · ');
+    }
+    const gauge = widgetNode('div', 'quota-gauge');
+    gauge.append(quotaRing(percent), widgetNode('strong', '', value));
+    card.append(widgetNode('b', 'quota-label', label), gauge, widgetNode('span', 'quota-reset', reset));
+    pill.append(quotaRing(percent), value);
+    cards.push(card);
+    pills.push(pill);
+  }
+  rendererDom.reconcileChildren(rings, cards);
+  rendererDom.reconcileChildren(micro, pills);
+}
+
+function renderWidgetHeatmap() {
+  const grid = document.getElementById('widgetHeatmap');
+  const localDay = window.TokenMonitorUsageCharts.localDayKey;
+  const date = new Date();
+  const today = localDay(date);
+  if (state.settings?.historyEnabled === false) widgetHeatCache.clear();
+  const daily = state.settings?.historyEnabled === false ? [] : homeOverviewApi.pickHomeHistory(state.homeHistory, state.mode === 'local' ? state.stats?.historyPreview : null)?.daily || [];
+  if (daily.length) {
+    widgetHeatCache = new Map(daily.map(row => [String(row.date || '').slice(0, 10), Number(row.tokens || 0)]));
+  }
+  const totals = new Map(widgetHeatCache);
+  if (state.mode === 'local' && state.stats && state.settings?.historyEnabled !== false) totals.set(today, state.stats.periods?.today?.totalTokens || 0);
+  date.setHours(12, 0, 0, 0);
+  date.setDate(date.getDate() - date.getDay() - 25 * 7);
+  const cells = [];
+  const months = [];
+  const monthFormat = new Intl.DateTimeFormat(currentLocale(), { month: 'short' });
+  for (let index = 0; index < 182; index++) {
+    const key = localDay(date);
+    if (!index || date.getDate() === 1) {
+      const column = Math.min(24, Math.floor(index / 7) + 1);
+      if (months.length && column - Number(months.at(-1).style.gridColumnStart) < 3) months.pop();
+      const month = widgetNode('span', '', monthFormat.format(date));
+      month.style.gridColumnStart = String(column);
+      months.push(month);
+    }
+    cells.push({ key, tokens: totals.get(key) || 0 });
+    date.setDate(date.getDate() + 1);
+  }
+  const signature = JSON.stringify([today, currentLocale(), effectiveCompactTokenUnits(), cells]);
+  if (signature === widgetHeatSignature) return;
+  widgetHeatSignature = signature;
+  grid.replaceChildren(...dailyWithHeatIntensity(cells).map(({ key, tokens, tokenIntensity }) => {
+    const cell = widgetNode('i', 'heat-' + tokenIntensity);
+    if (key <= today) cell.title = key + ' · ' + widgetTokens(tokens);
+    else cell.classList.add('future');
+    return cell;
+  }));
+  document.getElementById('widgetMonths').replaceChildren(...months);
+}
+
+let widgetHeatSignature = '';
+let widgetHeatCache = new Map();
+
+function renderWidgetOverview(period) {
+  if (state.stats && state.settings?.historyEnabled !== false) void loadHomeHistory();
+  const total = period.totalTokens || 0;
+  const loading = state.periodLoadingReason || state.stats?.pendingPeriods?.includes(state.period);
+  const figure = document.getElementById('widgetTotal');
+  document.getElementById('widgetPeriod').textContent = widgetPeriodLabel() + ' TOKENS';
+  figure.textContent = loading ? '—' : state.settings?.showCompactTotalTokens === false ? formatNumber(total) : widgetTokens(total);
+  figure.title = loading ? '' : formatNumber(total);
+  const meta = [];
+  if (state.period === 'month' || state.period === 'allTime') meta.push(t(periodLabelKey('today')) + ' ' + widgetTokens(state.stats?.periods?.today?.totalTokens));
+  if (total && period.cacheReadTokens != null) meta.push(t('widget.cache', { value: formatPercent(period.cacheReadTokens * 100 / total) }));
+  document.getElementById('widgetMeta').replaceChildren(widgetCost(loading ? null : period.costUsd, period.unpricedTokens), loading ? '' : meta.join(' · '));
+  const tools = loading ? [] : toolRowsForPeriod(period).filter(row => row.value > 0).sort((left, right) => right.value - left.value);
+  const legend = [];
+  const bars = tools.map(row => {
+    const color = widgetColor(row.key, row.color);
+    const bar = widgetNode('i', '');
+    bar.style.flexGrow = String(row.value);
+    bar.style.background = color;
+    const name = row.key === 'antigravity' ? 'AGY' : row.name.replace(/ Build$/, '');
+    bar.title = name + ' ' + formatPercent(row.value * 100 / total);
+    if (legend.length < 3) {
+      const item = widgetNode('span', '', bar.title);
+      item.style.setProperty('--brand', color);
+      legend.push(item);
+    }
+    return bar;
+  });
+  document.getElementById('widgetShares').replaceChildren(...bars);
+  document.getElementById('widgetLegend').replaceChildren(...legend);
+  document.getElementById('accountTotal').textContent = loading ? '—' : widgetTokens(period.clients?.antigravity);
+  rendererDom.reconcileChildren(document.getElementById('widgetAccounts'), widgetAccountRows(selectedAntigravityAccounts(), true));
+  renderWidgetHeatmap();
+}
+
+function renderWidgetStatus() {
+  const status = document.getElementById('widgetStatus');
+  const age = relativeAgeLabel(state.stats?.updatedAt);
+  const activity = window.TokenMonitorEdgeDockPresentation;
+  const running = state.stats && activity.recentSessionRows(state.stats, 1, { ...sessionPresentationOptions(), includeRunningBeyondCap: true })
+    .find(row => activity.sessionActivityState(row) === 'running');
+  const name = running && clientLabels[running.client];
+  status.textContent = [name && t('widget.running', { name }), age && t('widget.updated', { age })].filter(Boolean).join(' · ');
+  status.title = status.textContent;
+}
+
+function renderWidgetChrome() {
+  els.shell.dataset.widgetView = state.breakdown;
+  document.getElementById('widgetSummary').hidden = true;
+  for (const button of document.querySelectorAll('#widgetNav [data-widget-view]')) {
+    button.setAttribute('aria-pressed', String(button.dataset.widgetView === state.breakdown));
+    if (button.dataset.widgetView === 'home') button.textContent = t('widget.home');
+  }
+  for (const [id, key] of [['capsuleToggleButton', 'collapse'], ['capsuleExpandButton', 'expand'], ['capsuleQuotas', 'expand'], ['themeToggleButton', 'theme']]) {
+    const button = document.getElementById(id);
+    button.title = t('widget.' + key);
+    button.setAttribute('aria-label', button.title);
+  }
+  renderWidgetStatus();
+  renderWidgetQuotas();
+}
+
+function renderWidgetSummary(period, rows) {
+  const summary = document.getElementById('widgetSummary');
+  const total = widgetNode('strong', '', widgetTokens(period.totalTokens));
+  total.title = formatNumber(period.totalTokens);
+  summary.replaceChildren(widgetPeriodLabel(), total, widgetCost(period.costUsd, period.unpricedTokens), ' · ' + t('widget.' + state.breakdown, { count: rows.length }));
+  summary.hidden = false;
+}
+
+async function setWidgetCapsule(collapsed) {
+  if (state.periodMenuOpen) setPeriodMenuOpen(false);
+  els.liveTokenRateCard.hidePopover();
+  await window.tokenMonitor.setCapsuleCollapsed(collapsed);
+}
+
+for (const button of document.querySelectorAll('#widgetNav [data-widget-view]')) {
+  button.addEventListener('click', () => {
+    if (isSettingsPanelOpen()) els.settingsButton.click();
+    renderBreakdownChange(button.dataset.widgetView, { allowHidden: true });
+  });
+}
+document.getElementById('capsuleToggleButton').addEventListener('click', () => setWidgetCapsule(true));
+document.getElementById('capsuleExpandButton').addEventListener('click', () => setWidgetCapsule(false));
+document.getElementById('capsuleQuotas').addEventListener('click', () => setWidgetCapsule(false));
+document.getElementById('themeToggleButton').addEventListener('click', async () => {
+  const themeBase = document.documentElement.classList.contains('widget-light') ? 'dark' : 'light';
+  await saveSettings({ themeBase, themeColors: themePresetsApi.WIDGET_PALETTES[themeBase], macGlassFollowSystem: false, pluginSkinRef: null });
+});
+setInterval(() => {
+  if (visibleStatsSurface() !== 'main' || !state.stats) return;
+  renderWidgetStatus();
+  renderWidgetQuotas();
+}, 30000);
+
 function renderHome() {
   if (!els.homePanel) return;
   const period = state.stats?.periods?.[state.period] || { totalTokens: 0, costUsd: 0, clients: {} };
+  if (els.widgetQuotaZone) return renderWidgetOverview(period);
   const heldTitles = state.stats ? HOME_PERIOD_MODULE_TITLES : HOME_USAGE_MODULE_TITLES;
   const moduleIds = homeModuleIds();
   if (state.stats && moduleIds.includes('trends')) void loadHomeHistory();
@@ -9838,6 +10116,7 @@ function renderAppContent({ fromSearch = false } = {}) {
     return;
   }
   ensureBreakdownVisible();
+  renderWidgetChrome();
   loadReasonixSessionList();
   syncSessionSearchChrome();
   if (state.breakdown !== 'session' || state.openSession) {
@@ -10042,6 +10321,7 @@ function renderAppContent({ fromSearch = false } = {}) {
     } else if (state.breakdown === 'session' && sessionBreakdownIncomplete()) {
       incompleteHint = 'sessions.incomplete';
     }
+    if (state.breakdown === 'tool' || state.breakdown === 'model') renderWidgetSummary(period, rows);
     renderRows(rows, { incompleteHint, fromSearch });
     if (state.breakdown === 'session') scheduleSessionStatusRepaint(period, incompleteHint);
   }
@@ -10591,6 +10871,8 @@ function matchingThemePresetId(overrides) {
 
 function applyThemeColors(overrides) {
   appliedThemeOverrides = themePresetsApi.normalizeOverrides(overrides, themePresetsApi.INTERFACE_COLOR_KEYS);
+  const light = themePresetsApi.isLightHex(appliedThemeOverrides.bg);
+  document.documentElement.classList.toggle('widget-light', light);
   const root = document.documentElement.style;
   for (const { name, value } of themePresetsApi.themeCssVarEntries(appliedThemeOverrides)) {
     if (value) root.setProperty(name, value);
@@ -17155,6 +17437,7 @@ els.settingsButton.addEventListener('click', (event) => {
     state.untrackedWithDataProbed = null;
   }
   els.shell.classList.toggle('settings-open', settingsOpen);
+  syncLiveTokenRateFooterState();
   syncPluginLimitsDemand();
   if (!settingsOpen && event.detail > 0) els.settingsButton.blur();
   els.shell.style.transform = 'translateZ(0)';

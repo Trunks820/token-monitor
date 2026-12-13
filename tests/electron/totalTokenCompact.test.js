@@ -76,7 +76,7 @@ test('localized compact token units are available only for East Asian UI locales
   assert.equal(supportsLocalizedCompactTokenUnits('ko'), true);
 });
 
-test('compact total is an opt-in appearance preference', () => {
+test('compact total is a default-on appearance preference', () => {
   assert.match(html, /id="totalTokensCompact" class="total-compact hidden" aria-hidden="true"/);
   assert.match(html, /id="showCompactTotalTokensInput" type="checkbox"/);
   assert.match(html, /data-i18n="settings\.appearance\.compactTotalTokens"/);
@@ -85,7 +85,7 @@ test('compact total is an opt-in appearance preference', () => {
   assert.match(css, /\.total-number-row\s*\{[^}]*display:\s*flex/s);
   assert.match(css, /\.total-compact\s*\{[^}]*white-space:\s*nowrap/s);
   assert.match(css, /\.total-compact\s*\{[^}]*font-weight:\s*500/s);
-  assert.match(main, /showCompactTotalTokens:\s*false/);
+  assert.match(main, /showCompactTotalTokens:\s*true/);
   assert.match(main, /compactTokenUnits:\s*'western'/);
   assert.match(main, /showCompactTotalTokens:\s*parseBoolean\(patch\.showCompactTotalTokens \?\? settings\.showCompactTotalTokens, false\)/);
   assert.match(main, /compactTokenUnits:\s*normalizeCompactTokenUnits\(patch\.compactTokenUnits \?\? settings\.compactTokenUnits\)/);
@@ -95,7 +95,7 @@ test('compact total is an opt-in appearance preference', () => {
   assert.match(main, /function settingsForRenderer\(\)[\s\S]*?locale: trayMenuLocale\(\)/);
   assert.match(app, /showCompactTotalTokensInput: document\.getElementById\('showCompactTotalTokensInput'\)/);
   assert.match(app, /compactTokenUnitsInput: document\.getElementById\('compactTokenUnitsInput'\)/);
-  assert.match(app, /showCompactTotalTokens: false/);
+  assert.match(app, /showCompactTotalTokens: true/);
   assert.match(app, /compactTokenUnits: 'western'/);
   assert.match(app, /showCompactTotalTokens: Boolean\(els\.showCompactTotalTokensInput\.checked\)/);
   assert.match(app, /compactTokenUnits: els\.compactTokenUnitsInput\?\.value === 'localized' \? 'localized' : 'western'/);

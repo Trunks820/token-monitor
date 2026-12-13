@@ -362,7 +362,7 @@ test('WorkBuddy account and total copy is present in every locale and auto conne
 
 
 test('Home sends the complete source readings through the shared WorkBuddy collapse helper', () => {
-  const source = app.slice(app.indexOf('function homeLimitRows()'), app.indexOf('function homeLimitWindowLabel('));
+  const source = app.slice(app.indexOf('function homeLimitRows('), app.indexOf('function homeLimitWindowLabel('));
   const members = [reading('a'), reading('b', [], { status: 'unavailable' })];
   let drawn, collapsed;
   vm.runInNewContext(`${source}\nhomeLimitRows();`, {

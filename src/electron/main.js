@@ -487,7 +487,7 @@ const {
   normalizeEdgeDockBackdropMode,
   edgeDockBackdropMode
 } = require('./macBackdropMode');
-const { defaultFollowSystemAppearance, isLightHex, normalizeOverrides, normalizeThemeBase, INTERFACE_COLOR_KEYS, DEFAULT_THEME, themePalette, themePaletteKey } = require('./renderer/themePresets');
+const { defaultFollowSystemAppearance, isLightHex, normalizeOverrides, normalizeThemeBase, INTERFACE_COLOR_KEYS, DEFAULT_THEME, WIDGET_PALETTES, themePalette, themePaletteKey } = require('./renderer/themePresets');
 const {
   attachNativeMaterialVisibility,
   syncNativeMaterialVisibility,
@@ -516,8 +516,8 @@ function appWindowIcon() {
   return app.isPackaged ? {} : { icon: WINDOWS_APP_ICON_PATH };
 }
 
-const DEFAULT_WINDOW = { width: 340, height: 650 };
-const WINDOW_LIMITS = { minWidth: 240, minHeight: 140, maxWidth: 1200, maxHeight: 1400 };
+const DEFAULT_WINDOW = { width: 472, height: 586 };
+const WINDOW_LIMITS = { minWidth: 420, minHeight: 480, maxWidth: 1200, maxHeight: 1400 };
 const DEFAULT_DASHBOARD_WINDOW = { width: 1180, height: 760 };
 const DASHBOARD_WINDOW_LIMITS = { minWidth: 720, minHeight: 520 };
 const ZOOM_LIMITS = { min: 0.7, max: 1.6, step: 0.1 };
@@ -617,14 +617,12 @@ function defaultSettings() {
     alwaysOnTop: windowBehavior === 'floating',
     keepAboveTaskbar: false,
     refreshMs: Number(process.env.TOKEN_MONITOR_WIDGET_REFRESH_MS || 15000),
-    // Linux has no system blur behind the transparent window, so lighter glass
-    // there leaves text over a bare desktop.
-    glassOpacity: process.platform === 'linux' ? 68 : 35,
+    glassOpacity: 85,
     glassBlur: 0,
     macGlassTint: normalizeLiquidGlassTint(undefined, 'liquid-glass'),
     macClearGlassTint: normalizeLiquidGlassTint(undefined, 'liquid-glass-clear'),
     backgroundImageOpacity: 28,
-    systemGlass: true,
+    systemGlass: false,
     windowsBackdrop: 'acrylic',
     macBackdrop: 'vibrancy',
     reduceMotion: 'system',
@@ -633,12 +631,12 @@ function defaultSettings() {
     showToolIcons: true,
     titleIconOnly: true,
     settingsInTitlebar: false,
-    showCompactTotalTokens: false,
-    detailTokensUseCompactUnits: false,
-    showLiveTokenRate: false,
+    showCompactTotalTokens: true,
+    detailTokensUseCompactUnits: true,
+    showLiveTokenRate: true,
     liveTokenRateScope: 'all',
     compactTokenUnits: 'western',
-    tokenRateMode: 'speed',
+    tokenRateMode: 'burn',
     heatmapMetric: 'cost',
     dashboardHeatmapMetric: null,
     dashboardStageView: 'flow',
@@ -664,9 +662,9 @@ function defaultSettings() {
     sessionTitlesEnabled: false,
     periodMonthMode: 'month',
     periodTabOrder: [],
-    themeColors: {},
-    themeBase: 'default',
-    macGlassFollowSystem: true,
+    themeColors: { ...WIDGET_PALETTES.dark },
+    themeBase: 'dark',
+    macGlassFollowSystem: false,
     macGlassLightColors: {},
     macGlassDarkColors: {},
     vendorColors: {},
@@ -1565,6 +1563,7 @@ function restoredBounds(saved, { minWidth, minHeight, maxWidth = Infinity, maxHe
   return { x: saved.x, y: saved.y, width, height };
 }
 
+let capsuleRestoreBounds = null;
 let persistBoundsTimer = null;
 let floatingBubbleAutoCollapseTimer = null;
 const floatingBubbleState = { collapsed: false, side: null, collapsedBounds: null, expandedBounds: null, suppressNextCollapse: false, contentSize: null };
@@ -1874,6 +1873,7 @@ function collapseFloatingBubble(plan) {
 }
 
 function maybeCollapseFloatingBubble(bounds) {
+  if (capsuleRestoreBounds) return false;
   // The display comes from where the window actually sits, but the bounds the
   // plan remembers as "expanded" must be the normal ones: collapsing a
   // maximized window would otherwise persist the whole screen as its size.
@@ -1948,6 +1948,7 @@ function scheduleFloatingBubbleAutoCollapse() {
 }
 
 function syncFloatingBubbleAvailability() {
+  if (capsuleRestoreBounds) return;
   if (!canUseFloatingBubble(settings)) {
     if (floatingBubbleState.collapsed) expandFloatingBubble({ focus: false });
     else {
@@ -1965,6 +1966,7 @@ function syncFloatingBubbleAvailability() {
 }
 
 function persistBoundsSoon() {
+  if (capsuleRestoreBounds) return;
   if (!mainWindow || mainWindow.isDestroyed()) return;
   if (!shouldPersistWindowBounds(mainWindow)) {
     stopPersistBoundsTimer();
@@ -2722,7 +2724,7 @@ function applyWindowSettings() {
   const behavior = describeWindowBehavior(settings);
   mainWindow.setAlwaysOnTop(behavior.alwaysOnTop, floatingAlwaysOnTopLevel());
   if (typeof mainWindow.setMovable === 'function') mainWindow.setMovable(behavior.draggable);
-  if (typeof mainWindow.setResizable === 'function') mainWindow.setResizable(behavior.resizable);
+  if (typeof mainWindow.setResizable === 'function') mainWindow.setResizable(!capsuleRestoreBounds && behavior.resizable);
   if (typeof mainWindow.setIgnoreMouseEvents === 'function') {
     mainWindow.setIgnoreMouseEvents(behavior.mousePassthrough);
   }
@@ -2994,7 +2996,8 @@ function antigravityAccountsForStats(stats) {
       range, periodWindows: local?.periodWindows, observedAt, localPeriod: localPeriod || {}
     })];
   }));
-  return { byPeriod, ...metadata };
+  const aliases = [...new Set(Object.values(settings.antigravityAccountAliases).filter(Boolean))];
+  return { byPeriod, ...metadata, aliases };
 }
 
 // Every input besides `stats` belongs in the cache key, or a settings change
@@ -7581,6 +7584,7 @@ function loadWindowFile(target, options = {}) {
 }
 
 function createWindow(boundsOverride, options = {}) {
+  capsuleRestoreBounds = null;
   cancelMainWindowHibernate();
   ensureSettingsLoaded();
   const collapsedFloatingBubble = options.collapsedFloatingBubble === true;
@@ -7647,6 +7651,7 @@ function createWindow(boundsOverride, options = {}) {
     persistWindowState(settings, saveSettings, normalWindowBounds(win), true);
   });
   win.on('unmaximize', () => {
+    if (capsuleRestoreBounds) return;
     if (!shouldTrackWindowMaximized(settings, floatingBubbleState)) return;
     persistWindowState(settings, saveSettings, normalWindowBounds(win), false);
     persistBoundsSoon();
@@ -8095,6 +8100,7 @@ async function resolveSyncedPeriodForStats(stats, source, selection, { loadHisto
 }
 
 async function getDashboardHistory(options = {}, loadWithDevices = () => resolveCompleteHistoryWithDevices(historyResolverOptions())) {
+  if (options?.localOnly) return resolveCompleteHistory({ ...historyResolverOptions(), mode: 'local' });
   const includeDevices = options?.includeDevices === true;
   const resolved = includeDevices
     ? await loadWithDevices()
@@ -9480,6 +9486,34 @@ app.whenReady().then(() => {
       copilotLoginFlowId = '';
     }
     return { ok: true };
+  });
+  ipcMain.handle('window:setCapsuleCollapsed', (event, collapsed) => {
+    if (typeof collapsed !== 'boolean' || !mainWindow || mainWindow.isDestroyed() || event.sender !== mainWindow.webContents || floatingBubbleState.collapsed) return false;
+    if (collapsed === Boolean(capsuleRestoreBounds)) return collapsed;
+    if (collapsed === true) {
+      const bounds = normalWindowBounds(mainWindow);
+      if (!bounds) return false;
+      const area = (displayForBounds(bounds) || screen.getPrimaryDisplay()).workArea;
+      const width = Math.min(360, area.width);
+      const height = 42;
+      stopPersistBoundsTimer();
+      stopFloatingBubbleAutoCollapseTimer();
+      capsuleRestoreBounds = bounds;
+      persistWindowBounds(bounds);
+      if (mainWindow.isMaximized()) mainWindow.unmaximize();
+      mainWindow.setMinimumSize(220, 36);
+      mainWindow.setBounds({
+        width, height,
+        x: Math.max(area.x, Math.min(area.x + area.width - width, bounds.x + Math.round((bounds.width - width) / 2))),
+        y: Math.max(area.y, Math.min(area.y + area.height - height, bounds.y))
+      });
+      mainWindow.setResizable(false);
+    } else if (capsuleRestoreBounds) {
+      restoreFloatingBubbleWindow(mainWindow, capsuleRestoreBounds, WINDOW_LIMITS);
+      capsuleRestoreBounds = null;
+      applyWindowSettings();
+    }
+    return Boolean(capsuleRestoreBounds);
   });
   ipcMain.on('window:minimize', (event) => {
     if (settings?.trayMode) {

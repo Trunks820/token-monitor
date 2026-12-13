@@ -44,6 +44,10 @@
   // background is kept; any other background uses the generic light/dark
   // surfaces in themeCssVarEntries(). Dark cards sit lighter than the
   // background, so elevation reads as lightness.
+  const WIDGET_PALETTES = {
+    dark: { accent: '#f3f6fb', bg: '#0f121a', text: '#f3f6fb', muted: '#7e8a9f' },
+    light: { accent: '#0f172a', bg: '#f8fafe', text: '#0f172a', muted: '#64748b' }
+  };
   const THEME_PRESETS = [
     {
       id: 'light',
@@ -259,6 +263,7 @@
     THEME_VAR_MAP,
     DEFAULT_THEME,
     THEME_PRESETS,
+    WIDGET_PALETTES,
     defaultFollowSystemAppearance,
     normalizeThemeBase,
     themePaletteKey,

@@ -221,8 +221,8 @@ function fakeDocument() {
   };
 }
 
-test('detailTokensUseCompactUnits is a default-off appearance preference wired across main, HTML, CSS, and all bundled locales', () => {
-  assert.match(mainSource, /detailTokensUseCompactUnits:\s*false/);
+test('detailTokensUseCompactUnits is a default-on appearance preference wired across main, HTML, CSS, and all bundled locales', () => {
+  assert.match(mainSource, /detailTokensUseCompactUnits:\s*true/);
   assert.match(mainSource, /'showCompactTotalTokens',\s*'detailTokensUseCompactUnits',\s*'compactTokenUnits'/);
   assert.match(mainSource, /merged\.detailTokensUseCompactUnits = parseBoolean\(merged\.detailTokensUseCompactUnits, false\);/);
   assert.match(mainSource, /detailTokensUseCompactUnits:\s*parseBoolean\(patch\.detailTokensUseCompactUnits \?\? settings\.detailTokensUseCompactUnits, false\)/);
@@ -240,7 +240,7 @@ test('detailTokensUseCompactUnits is a default-off appearance preference wired a
   assert.match(cssSource, /\.detail-token-toggle\s*\{\s*cursor:\s*pointer;/);
   assert.match(cssSource, /\.detail-token-toggle:focus-visible\s*\{/);
 
-  assert.match(appSource, /detailTokensUseCompactUnits:\s*false/);
+  assert.match(appSource, /detailTokensUseCompactUnits:\s*true/);
   assert.match(appSource, /detailTokensUseCompactUnitsInput:\s*document\.getElementById\('detailTokensUseCompactUnitsInput'\)/);
   assert.match(appSource, /detailTokensUseCompactUnits:\s*Boolean\(els\.detailTokensUseCompactUnitsInput\?\.checked\)/);
   assert.match(appSource, /els\.detailTokensUseCompactUnitsInput\.checked = state\.settings\.detailTokensUseCompactUnits === true/);

@@ -346,6 +346,7 @@ contextBridge.exposeInMainWorld('tokenMonitor', {
       return () => ipcRenderer.removeListener('plugins:changed', listener);
     }
   },
+  setCapsuleCollapsed: collapsed => ipcRenderer.invoke('window:setCapsuleCollapsed', collapsed),
   minimize: () => ipcRenderer.send('window:minimize'),
   close: () => ipcRenderer.send('window:close')
 });

@@ -8,18 +8,29 @@
     <link rel="stylesheet" href="styles.css" />
     <link rel="stylesheet" href="edgeDock/composer.css" />
     <link rel="stylesheet" href="pluginViews.css" />
+    <link rel="stylesheet" href="widget.css" />
     <script src="../../shared/clientCatalog.js"></script>
     <script src="../../shared/vendorPresentation.js"></script>
     <script src="themePresets.js"></script>
     <script src="appearanceBoot.js"></script>
   </head>
   <body>
+    <div id="widgetCapsule">
+      <strong>Σ.</strong><i class="widget-dot"></i>
+      <button id="capsuleQuotas" type="button"></button>
+      <button id="capsuleExpandButton" class="icon-button" type="button"><svg class="widget-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 6.5L8 10l3.5-3.5"/></svg></button>
+    </div>
     <main class="shell title-icon-only" tabindex="-1">
       <header class="titlebar">
         <div>
           <div class="app-title"><span class="app-title-text">Token Monitor</span><span class="app-title-mark" aria-hidden="true">Σ</span><span id="liveDot" class="live-dot" aria-label="Stream offline"></span><span id="tokenRateReveal" class="token-rate-reveal" aria-hidden="true"></span><div id="pluginPageHeading" class="plugin-page-heading hidden"></div><span class="app-title-measure" aria-hidden="true">Token Monitor</span></div>
           <div id="status" class="status">Starting</div>
         </div>
+        <nav id="widgetNav">
+          <button data-widget-view="home" type="button"></button>
+          <button data-widget-view="tool" type="button" data-i18n="views.tool">Tools</button>
+          <button data-widget-view="model" type="button" data-i18n="views.model">Models</button>
+        </nav>
         <div class="title-controls">
           <div id="pluginPageActions" class="plugin-page-actions hidden"></div>
           <nav id="periodTabs" class="tabs" aria-label="Period tabs" data-i18n-aria-label="periodRange.tabsTitle">
@@ -35,6 +46,7 @@
             <button class="view-switcher-menu-item" type="button" role="menuitemradio" data-fixed-period="last7"><span class="view-switcher-menu-label" data-i18n="periodRange.last7">Last 7 days</span></button>
             <button class="view-switcher-menu-item" type="button" role="menuitemradio" data-fixed-period="last30"><span class="view-switcher-menu-label" data-i18n="periodRange.last30">Last 30 days</span></button>
           </div>
+          <button id="capsuleToggleButton" class="icon-button" type="button"><svg class="widget-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 10L8 6.5L11.5 10"/></svg></button>
           <div class="actions-hotspot" aria-label="Window controls"></div>
           <div class="window-actions">
             <button id="pinButton" class="icon-button" aria-label="Cycle window behavior">⇧</button>
@@ -1508,6 +1520,7 @@
         </div>
       </section>
 
+      <section id="widgetSummary" class="widget-card" hidden></section>
       <section class="total-panel">
         <div class="label-row"><span>TOTAL TOKENS</span></div>
         <div class="total-number-row"><div id="totalTokens" class="total-number">0</div><div id="totalTokensCompact" class="total-compact hidden" aria-hidden="true"></div></div>
@@ -1531,7 +1544,33 @@
       <section id="fixedPeriodMessage" class="fixed-period-message hidden" role="status" aria-live="polite"></section>
 
       <section id="pluginMainPanel" class="plugin-main-panel hidden"></section>
-      <section id="homePanel" class="home-panel hidden"></section>
+      <section id="homePanel" class="home-panel hidden">
+        <section id="widgetQuotaZone">
+          <div class="widget-line"><span id="quotaHeading"></span><span id="activeAccount"></span></div>
+          <div id="quotaRings"></div>
+        </section>
+        <section class="widget-band">
+          <div class="widget-card widget-tokens">
+            <div class="widget-line"><b id="widgetPeriod"></b>
+              <button id="liveTokenRate" class="live-token-rate hidden is-idle" type="button" aria-label="Live token rate">
+                <span class="live-token-rate-icon" aria-hidden="true"></span>
+                <span id="liveTokenRateValue" class="live-token-rate-value">— tok/s</span>
+              </button>
+            </div>
+            <strong id="widgetTotal"></strong>
+            <div id="widgetMeta" class="widget-line"></div>
+            <div id="widgetShares"></div><div id="widgetLegend"></div>
+          </div>
+          <div class="widget-card widget-accounts">
+            <div class="widget-line"><b data-i18n="widget.accounts"></b><strong id="accountTotal"></strong></div>
+            <div id="widgetAccounts"></div>
+          </div>
+        </section>
+        <section class="widget-card widget-activity">
+          <div class="widget-line"><span data-i18n="widget.activity"></span><span id="heatLegend"><span data-i18n="widget.less"></span><i></i><i></i><i></i><i></i><span data-i18n="widget.more"></span></span></div>
+          <div id="widgetHeatmap"></div><div id="widgetMonths"></div>
+        </section>
+      </section>
       <div id="sessionSearchHost" class="session-search-host hidden">
         <div class="session-search" role="search">
           <span class="session-search-field-icon" aria-hidden="true"></span>
@@ -1563,6 +1602,7 @@
       </div>
       <div id="sessionPagerHost" class="session-pager-host hidden"></div>
       <footer class="footer">
+        <span id="widgetStatus"></span>
         <div id="viewSwitcher" class="view-switcher"></div>
         <div id="toolDetailFooter" class="tool-detail-footer hidden" role="group">
           <button id="toolDetailFooterTokens" class="tool-detail-footer-option" type="button">Tokens</button>
@@ -1572,16 +1612,17 @@
           <button id="projectBreakdownFooterTools" class="tool-detail-footer-option" type="button">Tools</button>
           <button id="projectBreakdownFooterModels" class="tool-detail-footer-option" type="button">Models</button>
         </div>
-        <button id="liveTokenRate" class="live-token-rate hidden is-idle" type="button" aria-label="Live token rate">
-          <span class="live-token-rate-icon" aria-hidden="true"></span>
-          <span id="liveTokenRateValue" class="live-token-rate-value">— tok/s</span>
-        </button>
+
         <div id="liveTokenRateCard" class="limit-detail-tooltip live-token-rate-card" popover="manual" role="dialog" aria-labelledby="liveTokenRateCardTitle">
           <div id="liveTokenRateCardBody" class="live-rate-card live-token-rate-card-body" tabindex="-1"></div>
         </div>
         <div class="footer-update-actions">
           <button id="openDashboardButton" class="icon-button dashboard-launch-button" type="button" aria-label="Dashboard" data-i18n-aria-label="dashboard.menuLabel" data-i18n-title="dashboard.menuLabel" title="Dashboard">
             <span class="dashboard-launch-icon" aria-hidden="true"></span>
+          </button>
+          <button id="themeToggleButton" class="icon-button" type="button">
+            <svg class="widget-icon icon-sun" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="3"/><path d="M8 2v1.5M8 12.5V14M2 8h1.5M12.5 8H14M3.76 3.76l1.06 1.06M11.18 11.18l1.06 1.06M12.24 3.76l-1.06 1.06M4.82 11.18l-1.06 1.06"/></svg>
+            <svg class="widget-icon icon-moon" viewBox="0 0 16 16" aria-hidden="true"><path d="M12.6 10.2A4.8 4.8 0 0 1 5.8 3.4a4.9 4.9 0 1 0 6.8 6.8Z"/></svg>
           </button>
           <span id="footerActionSlot">
             <span id="utilityActions" class="utility-actions">

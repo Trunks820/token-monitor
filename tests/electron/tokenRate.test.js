@@ -607,8 +607,8 @@ test('mode changes cancel settling before the next interaction uses the new unit
   assert.equal(harness.controller.getSnapshot().mode, 'burn');
 });
 
-test('the reveal mode is a persisted setting that defaults to speed', () => {
-  assert.match(main, /tokenRateMode: 'speed',/);
+test('the reveal mode is a persisted setting that defaults to burn', () => {
+  assert.match(main, /tokenRateMode: 'burn',/);
   assert.match(main, /function normalizeTokenRateMode\(value\) \{\s*return value === 'burn' \? 'burn' : 'speed';/);
   assert.match(main, /merged\.tokenRateMode = normalizeTokenRateMode\(merged\.tokenRateMode\);/);
   assert.match(main, /tokenRateMode: normalizeTokenRateMode\(patch\.tokenRateMode \?\? settings\.tokenRateMode\)/);
@@ -621,8 +621,8 @@ test('the reveal mode is a persisted setting that defaults to speed', () => {
   assert.ok(presentationIndex < appIndex);
 });
 
-test('the live footer rate is opt-in, accessible, and shares the persisted mode', () => {
-  assert.match(main, /showLiveTokenRate: false,/);
+test('the live overview rate is default-on, accessible, and shares the persisted mode', () => {
+  assert.match(main, /showLiveTokenRate: true,/);
   assert.match(main, /liveTokenRateScope: 'all',/);
   assert.match(main, /merged\.showLiveTokenRate = parseBoolean\(merged\.showLiveTokenRate, false\)/);
   assert.match(main, /merged\.liveTokenRateScope = normalizeLiveTokenRateScope\(merged\.liveTokenRateScope\)/);
@@ -648,8 +648,8 @@ test('the live footer rate is opt-in, accessible, and shares the persisted mode'
   assert.match(app, /return syncMode && state\.settings\?\.liveTokenRateScope !== 'device' \? 'all' : 'device';/);
   assert.match(app, /const idle = !sample \|\| sample\.idle === true;/);
   assert.match(app, /idle && sample[\s\S]*home\.liveTokenRate\.burnIdleTitle[\s\S]*home\.liveTokenRate\.speedIdleTitle/);
-  assert.match(app, /els\.liveTokenRate\.tabIndex = enabled && !obscured \? 0 : -1;/);
-  assert.match(app, /els\.liveTokenRate\.setAttribute\('aria-hidden', String\(!enabled \|\| obscured\)\);/);
+  assert.match(app, /els\.liveTokenRate\.tabIndex = visible \? 0 : -1;/);
+  assert.match(app, /els\.liveTokenRate\.setAttribute\('aria-hidden', String\(!visible\)\);/);
   assert.match(app, /els\.liveTokenRateScopeInput\?\.addEventListener\('change'/);
   assert.match(css, /\.live-token-rate-icon[\s\S]*icons\/actions\/zap\.svg/);
   assert.match(css, /--view-switcher-max-width: min\(112px, max\(0px, calc\(50% - 66px\)\)\)/);
@@ -804,11 +804,11 @@ test('footer updates while closed, builds the latest card on open, and ignores t
   receiveReading({ sample: { ...sample, burn: 2000 }, history });
   receiveReading({ sample: { ...sample, burn: 3000 }, history });
   assert.equal(cardUpdates.length, 2, 'hidden pushes leave the DOM untouched');
-  assert.equal(context.els.liveTokenRateValue.textContent, '1.0K TPM');
+  assert.equal(context.els.liveTokenRateValue.textContent, '1.0K/m');
   hidden = false;
   context.handleWindowVisibilityChange();
   assert.equal(cardUpdates.length, 3);
-  assert.equal(context.els.liveTokenRateValue.textContent, '3.0K TPM');
+  assert.equal(context.els.liveTokenRateValue.textContent, '3.0K/m');
 
   hidden = true;
   receiveReading({ sample: { ...sample, burn: 4000 }, history });
@@ -816,7 +816,7 @@ test('footer updates while closed, builds the latest card on open, and ignores t
   hidden = false;
   context.handleWindowVisibilityChange();
   assert.equal(cardUpdates.length, 4, 'a stats flush that rendered the rate avoids a second paint');
-  assert.equal(context.els.liveTokenRateValue.textContent, '4.0K TPM');
+  assert.equal(context.els.liveTokenRateValue.textContent, '4.0K/m');
 });
 
 test('rolling back a rejected disable keeps the last shared speed card reading', async () => {
