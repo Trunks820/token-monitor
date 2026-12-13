@@ -2,6 +2,7 @@
 
 const { clientsCsvForSetting } = require('../shared/clientTracking');
 const { normalizeHistoryIntervalMs } = require('../shared/collector');
+const { ledgerTimestamp } = require('../shared/ledgerExport');
 const {
   normalizeLimitsRefreshMode,
   normalizeLimitsRefreshMs,
@@ -101,12 +102,19 @@ function normalizeAllTimeSince(value, fallback = DEFAULT_ALL_TIME_SINCE) {
 }
 
 function usageConfigFromSettings(settings = {}, context = {}) {
+  const allTimeSince = normalizeAllTimeSince(settings.allTimeSince);
+  const ledger = settings.ledgerExport;
+  const backfill = ledger?.enabled && ledger.backfillDate
+    && ledger.backfillDate === ledgerTimestamp(new Date(), ledger.timeZone).slice(0, 10);
   return {
     clients: clientsCsvForSetting(settings.clients),
     codexDotsEnabled: settings.codexDotsEnabled === true,
     codexDotsVisible: settings.codexDotsVisible !== false,
     customScanPaths: normalizeCustomScanPaths(settings.customScanPaths),
-    allTimeSince: normalizeAllTimeSince(settings.allTimeSince),
+    allTimeSince,
+    ...(backfill ? {
+      historyCapDays: Math.max(370, 1 + (Date.parse(ledger.backfillDate) - Date.parse(allTimeSince)) / 86400000)
+    } : {}),
     commandTimeoutMs: Number(context.commandTimeoutMs || 120 * 1000),
     deviceId: settings.deviceId || context.defaultDeviceId,
     agentVersion: context.agentVersion,

@@ -18,7 +18,10 @@ function normalizeLedgerExport(input) {
   return {
     enabled: value.enabled === true, deviceId, outputDir,
     gitPush: value.gitPush === true,
-    days: typeof value.days === 'number' && Number.isFinite(value.days) ? Math.max(1, Math.min(31, Math.trunc(value.days))) : 7,
+    days: typeof value.days === 'number' && Number.isFinite(value.days) && value.days !== 7
+      ? Math.max(1, Math.min(31, Math.trunc(value.days))) : 30,
+    backfillDate: typeof value.backfillDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value.backfillDate)
+      ? value.backfillDate : '',
     intervalMinutes: typeof value.intervalMinutes === 'number' && Number.isFinite(value.intervalMinutes) && value.intervalMinutes > 0
       ? value.intervalMinutes : 30,
     timeZone
@@ -97,7 +100,9 @@ function accountBreakdown(total, rows) {
 function buildLedgerExport(device, config, generatedAt, attributePeriod) {
   const { deviceId, timeZone } = config;
   const today = generatedAt.slice(0, 10);
-  const start = new Date(Date.parse(today) - (config.days - 1) * 86400000).toISOString().slice(0, 10);
+  // Keep the same-day snapshot complete across interval, manual and quit writes.
+  const start = config.backfillDate === today ? ''
+    : new Date(Date.parse(today) - (config.days - 1) * 86400000).toISOString().slice(0, 10);
   const days = [];
   for (const row of device.history?.daily || []) {
     const { date } = row;

@@ -73,7 +73,7 @@ With the widget closed, add a `ledgerExport` object to the local `settings.json`
     "deviceId": "office",
     "outputDir": "C:/Ledger",
     "gitPush": false,
-    "days": 7,
+    "days": 30,
     "intervalMinutes": 30,
     "timeZone": "Asia/Shanghai"
   }
@@ -81,6 +81,10 @@ With the widget closed, add a `ledgerExport` object to the local `settings.json`
 ```
 
 Keep History enabled. Each `tm-<deviceId>-<YYYY-MM-DD>.json` contains a rolling snapshot (1–31 calendar days), not a delta. Import the newest snapshot per device or replace rows by device and date; never sum overlapping files. The configured timezone determines the filename, window and timestamp, but cannot rebucket existing daily History. Match the collection timezone for aligned days. When `gitPush` is `true` and `outputDir` is a Git clone, each updated snapshot file is staged, committed, rebased onto `origin/main` (when present) and pushed in the background.
+
+The default window is 30 calendar days including today. The former setting `"days": 7` also selects 30 days. Days without usage are omitted.
+
+For a one-time backfill, close the widget and set `ledgerExport.backfillDate` to today's date (`YYYY-MM-DD` in the configured timezone) on each device. Restart and wait for History and Git sync. Every write to that day's file includes the full available daily history. The next date returns to the rolling window automatically. Import by device and date so that later snapshots preserve earlier dates.
 
 Schema version 1 includes local tokens and API-equivalent USD costs by day, client, model and Antigravity alias. Unmapped usage goes to `__unattributed__`. Use non-identifying aliases. Hub peers are excluded. Anyone with folder access can read these summaries. Changed snapshots are written at the configured interval, on manual refresh, on date rollover and at normal quit. Files are overwritten directly, so readers should retry an incomplete JSON read.
 
