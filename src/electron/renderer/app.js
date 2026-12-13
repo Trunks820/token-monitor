@@ -9827,6 +9827,44 @@ function renderWidgetStatus() {
   status.title = status.textContent;
 }
 
+let ledgerStatusState = null;
+
+function formatLedgerClock(iso) {
+  if (!iso) return '';
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return '';
+  return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
+}
+
+function renderLedgerStatus(next = ledgerStatusState) {
+  if (next !== undefined) ledgerStatusState = next;
+  const button = document.getElementById('ledgerStatus');
+  if (!button) return;
+  const info = ledgerStatusState;
+  if (!info?.enabled) {
+    button.hidden = true;
+    return;
+  }
+  button.hidden = false;
+  const stateName = info.state || 'idle';
+  button.className = `is-${stateName}`;
+  if (stateName === 'syncing') {
+    button.textContent = t('widget.ledger.syncing');
+    button.title = t('widget.ledger.tipSyncing');
+  } else if (stateName === 'error') {
+    button.textContent = t('widget.ledger.error');
+    button.title = t('widget.ledger.tipError');
+  } else if (stateName === 'ok' && info.lastOkAt) {
+    const time = formatLedgerClock(info.lastOkAt);
+    button.textContent = t('widget.ledger.ok', { time });
+    button.title = t('widget.ledger.tipOk', { time });
+  } else {
+    button.textContent = t('widget.ledger.idle');
+    button.title = t('widget.ledger.tipIdle');
+  }
+  button.setAttribute('aria-label', button.title);
+}
+
 function renderWidgetChrome() {
   els.shell.dataset.widgetView = state.breakdown;
   document.getElementById('widgetSummary').hidden = true;
@@ -9840,6 +9878,7 @@ function renderWidgetChrome() {
     button.setAttribute('aria-label', button.title);
   }
   renderWidgetStatus();
+  renderLedgerStatus();
   renderWidgetQuotas();
 }
 
@@ -9852,10 +9891,18 @@ function renderWidgetSummary(period, rows) {
 }
 
 async function setWidgetCapsule(collapsed) {
+  if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
   if (state.periodMenuOpen) setPeriodMenuOpen(false);
   els.liveTokenRateCard.hidePopover();
   await window.tokenMonitor.setCapsuleCollapsed(collapsed);
 }
+
+document.getElementById('ledgerStatus')?.addEventListener('click', async () => {
+  const next = await window.tokenMonitor.syncLedgerNow?.();
+  if (next) renderLedgerStatus(next);
+});
+window.tokenMonitor.onLedgerStatus?.(status => renderLedgerStatus(status));
+window.tokenMonitor.getLedgerStatus?.().then(status => renderLedgerStatus(status)).catch(() => {});
 
 for (const button of document.querySelectorAll('#widgetNav [data-widget-view]')) {
   button.addEventListener('click', () => {

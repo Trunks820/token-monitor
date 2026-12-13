@@ -347,6 +347,13 @@ contextBridge.exposeInMainWorld('tokenMonitor', {
     }
   },
   setCapsuleCollapsed: collapsed => ipcRenderer.invoke('window:setCapsuleCollapsed', collapsed),
+  getLedgerStatus: () => ipcRenderer.invoke('ledger:getStatus'),
+  syncLedgerNow: () => ipcRenderer.invoke('ledger:syncNow'),
+  onLedgerStatus: (callback) => {
+    const listener = (_event, status) => { try { callback(status); } catch (_) {} };
+    ipcRenderer.on('ledger:status', listener);
+    return () => ipcRenderer.removeListener('ledger:status', listener);
+  },
   minimize: () => ipcRenderer.send('window:minimize'),
   close: () => ipcRenderer.send('window:close')
 });

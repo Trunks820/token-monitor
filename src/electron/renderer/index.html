@@ -16,14 +16,14 @@
   </head>
   <body>
     <div id="widgetCapsule">
-      <strong>Σ.</strong><i class="widget-dot"></i>
+      <img class="widget-brand-avatar" src="icons/app-icon.png" alt="Token Monitor" width="22" height="22" draggable="false" /><i class="widget-dot"></i>
       <button id="capsuleQuotas" type="button"></button>
       <button id="capsuleExpandButton" class="icon-button" type="button"><svg class="widget-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 6.5L8 10l3.5-3.5"/></svg></button>
     </div>
     <main class="shell title-icon-only" tabindex="-1">
       <header class="titlebar">
         <div>
-          <div class="app-title"><span class="app-title-text">Token Monitor</span><span class="app-title-mark" aria-hidden="true">Σ</span><span id="liveDot" class="live-dot" aria-label="Stream offline"></span><span id="tokenRateReveal" class="token-rate-reveal" aria-hidden="true"></span><div id="pluginPageHeading" class="plugin-page-heading hidden"></div><span class="app-title-measure" aria-hidden="true">Token Monitor</span></div>
+          <div class="app-title"><span class="app-title-text">Token Monitor</span><img class="app-title-mark widget-brand-avatar" src="icons/app-icon.png" alt="" width="22" height="22" aria-hidden="true" draggable="false" /><span id="liveDot" class="live-dot" aria-label="Stream offline"></span><span id="tokenRateReveal" class="token-rate-reveal" aria-hidden="true"></span><div id="pluginPageHeading" class="plugin-page-heading hidden"></div><span class="app-title-measure" aria-hidden="true">Token Monitor</span></div>
           <div id="status" class="status">Starting</div>
         </div>
         <nav id="widgetNav">
@@ -1603,6 +1603,7 @@
       <div id="sessionPagerHost" class="session-pager-host hidden"></div>
       <footer class="footer">
         <span id="widgetStatus"></span>
+        <button id="ledgerStatus" type="button" hidden></button>
         <div id="viewSwitcher" class="view-switcher"></div>
         <div id="toolDetailFooter" class="tool-detail-footer hidden" role="group">
           <button id="toolDetailFooterTokens" class="tool-detail-footer-option" type="button">Tokens</button>

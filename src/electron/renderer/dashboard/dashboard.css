@@ -108,6 +108,15 @@ body.desktop-mode .dash-header { -webkit-app-region: no-drag; }
   opacity: 0.9;
 }
 
+.dash-brand-avatar {
+  width: 22px;
+  height: 22px;
+  object-fit: contain;
+  opacity: 1;
+  user-select: none;
+  pointer-events: none;
+}
+
 /* Top-bar Device Scope Selector */
 .dash-device-scope {
   -webkit-app-region: no-drag;

@@ -324,7 +324,6 @@ const {
   createTray,
   formatTrayText,
   isBarsTrayIconMode,
-  pickUsageTrayIconId,
   parseWindowsSystemUsesLightTheme,
   popoverBounds,
   prepareTrayIconForPlatform,
@@ -2799,7 +2798,7 @@ function nativeMaterialOptions(source = settings, dashboard = false) {
 function applyNativeMaterial(source = settings) {
   syncNativeMaterialVisibility(mainWindow, nativeMaterialOptions(source));
   syncNativeMaterialVisibility(dashboardWindow, nativeMaterialOptions(source, true));
-  const windowsMaterial = { enabled: nativeBlurEnabled(source), mode: source.windowsBackdrop };
+  const windowsMaterial = { enabled: !capsuleRestoreBounds && nativeBlurEnabled(source), mode: source.windowsBackdrop };
   const hadAccent = windowsAccentActive(mainWindow);
   syncWindowsBackdrop(mainWindow, windowsMaterial);
   syncDashboardWindowsBackdrop(dashboardWindow, source);
@@ -2844,7 +2843,11 @@ let sseRetryTimer = null;
 let streamConnected = false;
 let streamFailure = null;
 let lastCollectedDevice = null;
-const exportLedger = createLedgerExporter(antigravityAttribution);
+function sendLedgerStatusPush(status) {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  try { mainWindow.webContents.send('ledger:status', status); } catch (_) {}
+}
+const exportLedger = createLedgerExporter(antigravityAttribution, { onStatus: sendLedgerStatusPush });
 // Before the first scan, the cold-start seed already carries the replayed archive.
 const localArchivedSessionCount = createLocalArchivedSessionCounter(() => lastCollectedDevice || anchorSeedDevice);
 let latestHubStats = null;
@@ -5269,14 +5272,8 @@ function updateTrayDisplay({ wakeRenderer = true } = {}) {
   const text = trayImageMode || customImageMode ? '' : limitText;
   if (trayShowsTitle(process.platform)) tray.setTitle(text);
   tray.setToolTip('');
-  // Icon: rendered bars image in bar modes, otherwise the app icon.
-  let icon = null;
-  if (barsImageMode || trayImageMode || customImageMode) {
-    icon = providerTrayIcons[mode];
-  } else {
-    const usageIconId = pickUsageTrayIconId(visibleStats, mode, Object.keys(providerTrayIcons));
-    if (usageIconId) icon = providerTrayIcons[usageIconId];
-  }
+  // Icon: rendered bars image in bar modes, otherwise always keep the app icon.
+  const icon = barsImageMode || trayImageMode || customImageMode ? providerTrayIcons[mode] : null;
   tray.setImage(icon || getDefaultTrayIcon());
 }
 
@@ -7617,7 +7614,8 @@ function loadWindowFile(target, options = {}) {
 }
 
 function createWindow(boundsOverride, options = {}) {
-  capsuleRestoreBounds = null;
+  const capsuleCollapsed = options.capsuleCollapsed === true;
+  if (!capsuleCollapsed) capsuleRestoreBounds = null;
   cancelMainWindowHibernate();
   ensureSettingsLoaded();
   const collapsedFloatingBubble = options.collapsedFloatingBubble === true;
@@ -7628,14 +7626,23 @@ function createWindow(boundsOverride, options = {}) {
     maxWidth: bounds.width,
     maxHeight: bounds.height
   };
+  const capsuleSizeLimits = {
+    minWidth: 220,
+    minHeight: 36,
+    maxWidth: bounds.width,
+    maxHeight: bounds.height
+  };
+  const capsuleChrome = process.platform === 'win32' && capsuleCollapsed
+    ? { hasShadow: false, roundedCorners: false, thickFrame: false }
+    : {};
   const windowOptions = {
     width: bounds.width,
     height: bounds.height,
     ...(typeof bounds.x === 'number' ? { x: bounds.x, y: bounds.y } : {}),
-    ...(collapsedFloatingBubble ? collapsedSizeLimits : WINDOW_LIMITS),
+    ...(collapsedFloatingBubble ? collapsedSizeLimits : capsuleCollapsed ? capsuleSizeLimits : WINDOW_LIMITS),
     frame: false,
     transparent: true,
-    resizable: !collapsedFloatingBubble,
+    resizable: !collapsedFloatingBubble && !capsuleCollapsed,
     show: false,
     // A tray-mode widget can stay closed for a whole session. Electron paints a
     // show:false window by default, which allocates a compositor surface (and its
@@ -7645,10 +7652,11 @@ function createWindow(boundsOverride, options = {}) {
     backgroundColor: '#00000000',
     ...appWindowIcon(),
     skipTaskbar: collapsedFloatingBubble || skipTaskbarForSettings(settings),
-    ...(collapsedFloatingBubble ? { fullscreenable: false, maximizable: false, minimizable: false } : {}),
+    ...(collapsedFloatingBubble || capsuleCollapsed ? { fullscreenable: false, maximizable: false, minimizable: false } : {}),
     // Keeps a popover unmaximizable across rebuilds, which never re-run enterTrayMode().
     ...(settings?.trayMode ? { maximizable: false } : {}),
     ...floatingBubbleWindowChrome(process.platform, collapsedFloatingBubble),
+    ...capsuleChrome,
     // Seed the legacy fallback's construction-only active state. The material
     // manager immediately replaces HUD with Liquid Glass when supported.
     ...(process.platform === 'darwin' ? { vibrancy: 'hud', visualEffectState: 'active' } : {}),
@@ -7668,9 +7676,9 @@ function createWindow(boundsOverride, options = {}) {
   mainWindowHibernated = false;
   const popoverReveal = options.popoverReveal;
   mainWindowPopoverReveal = popoverReveal || null;
-  mainWindowChrome = { collapsedFloatingBubble };
+  mainWindowChrome = { collapsedFloatingBubble, capsuleCollapsed };
   applyMacSpaceBehavior();
-  applyWindowsChrome(win, { round: true });
+  if (!capsuleCollapsed) applyWindowsChrome(win, { round: true });
   suppressLinuxSystemContextMenu(win);
   win.on('maximize', () => {
     if (!shouldTrackWindowMaximized(settings, floatingBubbleState)) {
@@ -7823,16 +7831,18 @@ function replaceMainWindow(bounds, options = {}) {
   mainWindowReplacementTask = mainWindowReplacementTask.then(async () => {
     if (epoch !== mainWindowReplacementEpoch || screenUiSuspended) return;
     const old = mainWindow;
+    const wantedCapsule = options.capsuleCollapsed === true;
     if (process.platform === 'win32') {
-      if (!mainWindowChrome.collapsedFloatingBubble) {
+      if (!mainWindowChrome.collapsedFloatingBubble && !mainWindowChrome.capsuleCollapsed) {
         await captureRetainedWindowState(old)
           .catch(error => console.warn(`[window] view capture failed: ${error.message}`));
       }
       if (epoch !== mainWindowReplacementEpoch || old !== mainWindow || old.isDestroyed()
-        || (options.collapsedFloatingBubble === true) !== floatingBubbleState.collapsed) {
+        || (options.collapsedFloatingBubble === true) !== floatingBubbleState.collapsed
+        || wantedCapsule !== Boolean(capsuleRestoreBounds)) {
         // An in-place expansion can supersede a collapse while capture is in
         // flight without requesting another native host. Release its snapshot.
-        if (old === mainWindow && !old.isDestroyed() && !mainWindowChrome.collapsedFloatingBubble) {
+        if (old === mainWindow && !old.isDestroyed() && !mainWindowChrome.collapsedFloatingBubble && !mainWindowChrome.capsuleCollapsed) {
           await restoreRetainedWindowState(old);
         }
         return;
@@ -7846,6 +7856,7 @@ function replaceMainWindow(bounds, options = {}) {
     createWindow(bounds, {
       previousWindow: process.platform === 'win32' ? old : undefined,
       collapsedFloatingBubble: options.collapsedFloatingBubble === true,
+      capsuleCollapsed: wantedCapsule,
       suppressInitialNumberAnimation: options.suppressInitialNumberAnimation === true,
       waitForContent: options.waitForContent === true,
       inactive: options.inactive === true
@@ -7857,19 +7868,19 @@ function replaceMainWindow(bounds, options = {}) {
       sendFloatingBubbleState();
       if (old?.isMinimized()) next.minimize();
       else if (old?.isVisible()) {
-        restoreWindowMaximized(next, settings, { collapsedFloatingBubble: options.collapsedFloatingBubble === true });
+        restoreWindowMaximized(next, settings, { collapsedFloatingBubble: options.collapsedFloatingBubble === true || wantedCapsule });
         revealWindow(next, { inactive: options.focus === false || !wasFocused });
       }
       if (!next.isVisible() || next.isMinimized()) {
         old?.destroy();
-        await restoreRetainedWindowState(next, !options.collapsedFloatingBubble);
+        await restoreRetainedWindowState(next, !options.collapsedFloatingBubble && !wantedCapsule);
         return;
       }
     }
     handoffWindow(old, next, {
       focus: options.focus === true || (options.focus !== false && wasFocused)
     });
-    if (process.platform === 'win32') await restoreRetainedWindowState(next, !options.collapsedFloatingBubble);
+    if (process.platform === 'win32') await restoreRetainedWindowState(next, !options.collapsedFloatingBubble && !wantedCapsule);
   }).catch(error => {
     console.warn(`[window] host replacement failed: ${error.message}`);
   });
@@ -9525,7 +9536,7 @@ app.whenReady().then(() => {
     }
     return { ok: true };
   });
-  ipcMain.handle('window:setCapsuleCollapsed', (event, collapsed) => {
+  ipcMain.handle('window:setCapsuleCollapsed', async (event, collapsed) => {
     if (typeof collapsed !== 'boolean' || !mainWindow || mainWindow.isDestroyed() || event.sender !== mainWindow.webContents || floatingBubbleState.collapsed) return false;
     if (collapsed === Boolean(capsuleRestoreBounds)) return collapsed;
     if (collapsed === true) {
@@ -9534,24 +9545,41 @@ app.whenReady().then(() => {
       const area = (displayForBounds(bounds) || screen.getPrimaryDisplay()).workArea;
       const width = Math.min(360, area.width);
       const height = 42;
+      const targetBounds = {
+        width, height,
+        x: Math.max(area.x, Math.min(area.x + area.width - width, bounds.x + Math.round((bounds.width - width) / 2))),
+        y: Math.max(area.y, Math.min(area.y + area.height - height, bounds.y))
+      };
       stopPersistBoundsTimer();
       stopFloatingBubbleAutoCollapseTimer();
       capsuleRestoreBounds = bounds;
       persistWindowBounds(bounds);
       if (mainWindow.isMaximized()) mainWindow.unmaximize();
-      mainWindow.setMinimumSize(220, 36);
-      mainWindow.setBounds({
-        width, height,
-        x: Math.max(area.x, Math.min(area.x + area.width - width, bounds.x + Math.round((bounds.width - width) / 2))),
-        y: Math.max(area.y, Math.min(area.y + area.height - height, bounds.y))
-      });
-      mainWindow.setResizable(false);
+      if (process.platform === 'win32') {
+        await replaceMainWindow(targetBounds, { capsuleCollapsed: true, focus: false });
+      } else {
+        applyNativeMaterial();
+        mainWindow.setMinimumSize(220, 36);
+        mainWindow.setBounds(targetBounds);
+        mainWindow.setResizable(false);
+      }
     } else if (capsuleRestoreBounds) {
-      restoreFloatingBubbleWindow(mainWindow, capsuleRestoreBounds, WINDOW_LIMITS);
+      const restoreBounds = capsuleRestoreBounds;
       capsuleRestoreBounds = null;
-      applyWindowSettings();
+      if (process.platform === 'win32' && mainWindowChrome.capsuleCollapsed) {
+        await replaceMainWindow(restoreBounds, { capsuleCollapsed: false, focus: true, suppressInitialNumberAnimation: true });
+      } else {
+        restoreFloatingBubbleWindow(mainWindow, restoreBounds, WINDOW_LIMITS);
+        applyWindowSettings();
+        applyNativeMaterial();
+      }
     }
     return Boolean(capsuleRestoreBounds);
+  });
+  ipcMain.handle('ledger:getStatus', () => exportLedger.getStatus(settings?.ledgerExport));
+  ipcMain.handle('ledger:syncNow', () => {
+    exportLedger(lastCollectedDevice, settings?.ledgerExport, 'manual', new Date(), { force: true });
+    return exportLedger.getStatus(settings?.ledgerExport);
   });
   ipcMain.on('window:minimize', (event) => {
     if (settings?.trayMode) {

@@ -44,8 +44,11 @@ async function pushLedgerFile(outputDir, fileName) {
   await runGit(outputDir, ['push', '-u', 'origin', 'main']);
 }
 
-/** @param {() => { attributePeriod: import('../shared/ledgerExport').AttributePeriod }} attribution */
-function createLedgerExporter(attribution) {
+/** @typedef {{ enabled: boolean, state: 'idle' | 'syncing' | 'ok' | 'error', lastOkAt: string | null, lastErrorAt: string | null, gitPush: boolean }} LedgerExportStatus */
+
+/** @param {() => { attributePeriod: import('../shared/ledgerExport').AttributePeriod }} attribution @param {{ onStatus?: (status: LedgerExportStatus) => void }} [options] */
+function createLedgerExporter(attribution, options = {}) {
+  const notifyStatus = typeof options.onStatus === 'function' ? options.onStatus : null;
   let lastTarget = '';
   let lastDigest = '';
   let lastWrite = 0;
@@ -54,22 +57,38 @@ function createLedgerExporter(attribution) {
   let pushInFlight = false;
   /** @type {{ outputDir: string, fileName: string, key: string } | null} */
   let queuedPush = null;
+  /** @type {LedgerExportStatus} */
+  let status = { enabled: false, state: 'idle', lastOkAt: null, lastErrorAt: null, gitPush: false };
 
-  /** @param {string} outputDir @param {string} fileName @param {string} key */
-  function enqueueGitPush(outputDir, fileName, key) {
-    if (key === lastPushedKey) return;
+  /** @param {Partial<LedgerExportStatus>} patch */
+  function setStatus(patch) {
+    const next = { ...status, ...patch };
+    if (next.enabled === status.enabled && next.state === status.state
+      && next.lastOkAt === status.lastOkAt && next.lastErrorAt === status.lastErrorAt
+      && next.gitPush === status.gitPush) return;
+    status = next;
+    try { notifyStatus?.({ ...status }); } catch { /* renderer may be closed */ }
+  }
+
+  /** @param {string} outputDir @param {string} fileName @param {string} key @param {boolean} [force] */
+  function enqueueGitPush(outputDir, fileName, key, force = false) {
+    if (!force && key === lastPushedKey) return;
     queuedPush = { outputDir, fileName, key };
+    setStatus({ state: 'syncing' });
     if (pushInFlight) return;
     const drain = async () => {
       while (queuedPush) {
         const job = queuedPush;
         queuedPush = null;
         pushInFlight = true;
+        setStatus({ state: 'syncing' });
         try {
           await pushLedgerFile(job.outputDir, job.fileName);
           lastPushedKey = job.key;
+          setStatus({ state: 'ok', lastOkAt: new Date().toISOString() });
         } catch {
           console.warn('[ledger-export] Git push failed; will retry.');
+          setStatus({ state: 'error', lastErrorAt: new Date().toISOString() });
         } finally {
           pushInFlight = false;
         }
@@ -83,9 +102,13 @@ function createLedgerExporter(attribution) {
    * @param {ReturnType<typeof import('../shared/ledgerExport').normalizeLedgerExport>} config
    * @param {'update' | 'timer' | 'manual' | 'quit'} trigger
    * @param {Date} [now]
+   * @param {{ force?: boolean }} [runOptions]
    */
-  return function exportLedger(device, config, trigger, now = new Date()) {
-    if (!config?.enabled || !config.deviceId || !config.outputDir || !device?.history?.daily) return false;
+  function exportLedger(device, config, trigger, now = new Date(), runOptions = {}) {
+    const active = Boolean(config?.enabled && config.deviceId && config.outputDir);
+    setStatus({ enabled: active, gitPush: Boolean(config?.gitPush) });
+    if (!active || !device?.history?.daily) return false;
+    const force = runOptions.force === true;
     if (trigger === 'update' || trigger === 'manual') pending = true;
     try {
       const generatedAt = ledgerTimestamp(now, config.timeZone);
@@ -93,7 +116,7 @@ function createLedgerExporter(attribution) {
       const targetPath = path.join(config.outputDir, fileName);
       const needsPushRetry = config.gitPush && lastTarget === targetPath && lastDigest
         && `${targetPath}:${lastDigest}` !== lastPushedKey && fs.existsSync(targetPath);
-      if (targetPath === lastTarget && trigger !== 'manual' && trigger !== 'quit') {
+      if (!force && targetPath === lastTarget && trigger !== 'manual' && trigger !== 'quit') {
         if (now.getTime() - lastWrite < config.intervalMinutes * 60000) return false;
         if (!pending && fs.existsSync(targetPath)) {
           if (needsPushRetry) enqueueGitPush(config.outputDir, fileName, `${targetPath}:${lastDigest}`);
@@ -108,10 +131,12 @@ function createLedgerExporter(attribution) {
       });
       const digest = createHash('sha256').update(signature).digest('hex');
       const pushKey = `${targetPath}:${digest}`;
-      if (targetPath === lastTarget && digest === lastDigest && fs.existsSync(targetPath)) {
+      if (!force && targetPath === lastTarget && digest === lastDigest && fs.existsSync(targetPath)) {
         pending = false;
         if (config.gitPush && trigger !== 'quit' && pushKey !== lastPushedKey) {
           enqueueGitPush(config.outputDir, fileName, pushKey);
+        } else if (status.state === 'idle') {
+          setStatus({ state: 'ok', lastOkAt: now.toISOString() });
         }
         return false;
       }
@@ -122,14 +147,27 @@ function createLedgerExporter(attribution) {
       lastDigest = digest;
       lastWrite = now.getTime();
       pending = false;
-      if (config.gitPush && trigger !== 'quit') enqueueGitPush(config.outputDir, fileName, pushKey);
+      if (config.gitPush && trigger !== 'quit') enqueueGitPush(config.outputDir, fileName, pushKey, force);
+      else setStatus({ state: 'ok', lastOkAt: now.toISOString() });
       return true;
     } catch {
       pending = true;
       console.warn('[ledger-export] Export failed; will retry.');
+      setStatus({ state: 'error', lastErrorAt: new Date().toISOString() });
       return false;
     }
+  }
+
+  /** @param {ReturnType<typeof import('../shared/ledgerExport').normalizeLedgerExport>} [config] */
+  exportLedger.getStatus = function getStatus(config) {
+    if (config) {
+      const active = Boolean(config.enabled && config.deviceId && config.outputDir);
+      setStatus({ enabled: active, gitPush: Boolean(config.gitPush) });
+    }
+    return { ...status };
   };
+
+  return exportLedger;
 }
 
 module.exports = { createLedgerExporter, pushLedgerFile };
