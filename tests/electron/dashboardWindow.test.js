@@ -1081,7 +1081,7 @@ test('dashboard shares localized token units and repaints when the setting or la
   assert.match(html, /<script src="\.\.\/\.\.\/\.\.\/shared\/compactTokens\.js"><\/script>/);
   assert.match(js, /const compactMoneyApi = window\.TokenMonitorCompactMoney/);
   assert.match(js, /const compactTokenApi = window\.TokenMonitorCompactTokens/);
-  assert.match(js, /compactTokenApi\.formatCompactTokens\(value, effectiveCompactTokenUnits\(\), state\.locale\)/);
+  assert.match(js, /compactTokenApi\.formatCompactTokens\(value, effectiveCompactTokenUnits\(\), state\.locale, \{ style: 'tray' \}\)/);
   assert.match(js, /compactMoneyApi\.formatCompactCurrencyFromUsd\(\s*usd,\s*state\.currency,\s*effectiveCompactTokenUnits\(\),\s*state\.locale/s);
   assert.match(js, /state\.locale = i18n\.resolveLocale\(settings\.locale \|\| settings\.language, navigator\.languages\)/);
   assert.match(handler[1], /nextLocale = i18n\.resolveLocale\(state\.settings\.locale \|\| state\.settings\.language, navigator\.languages\)/);

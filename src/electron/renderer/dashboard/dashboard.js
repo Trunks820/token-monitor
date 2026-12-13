@@ -45,6 +45,8 @@ const els = {
   deviceTrigger: document.getElementById('dashDeviceTrigger'),
   deviceMenu: document.getElementById('dashDeviceMenu'),
   periodSelect: document.getElementById('periodSelect'),
+  themeToggle: document.getElementById('dashThemeToggle'),
+  activeAccount: document.getElementById('dashActiveAccount'),
   refreshBtn: document.getElementById('refreshBtn'),
   minBtn: document.getElementById('minBtn'),
   closeBtn: document.getElementById('closeBtn'),
@@ -124,8 +126,7 @@ const els = {
   stageViewBtns: Array.from(document.querySelectorAll('[data-control="stageView"] .seg-btn')),
   heatmapMetricBtns: Array.from(document.querySelectorAll('[data-control="heatmapMetric"] .seg-btn')),
   skylineColorBtns: Array.from(document.querySelectorAll('[data-control="skylineColor"] .seg-btn')),
-  breakdownModeBtns: Array.from(document.querySelectorAll('[data-control="breakdownMode"] .seg-btn')),
-  workModeBtns: Array.from(document.querySelectorAll('[data-control="workMode"] .seg-btn'))
+  breakdownModeBtns: Array.from(document.querySelectorAll('[data-control="breakdownMode"] .seg-btn'))
 };
 
 contentBlurApi?.create?.({
@@ -179,7 +180,8 @@ const state = {
   skylineColorMode: 'heat',
   rateMode: 'speed',
   breakdownMode: 'both',
-  workMode: 'sessions',
+  workMode: 'workspaces',
+  accountsExpanded: true,
   soloKey: null,
   trendSelection: { client: new Set(), model: new Set() },
   locale: 'en',
@@ -509,6 +511,9 @@ function escapeHtml(value) {
 }
 
 function applyTranslations() {
+  els.themeToggle.title = t('widget.theme');
+  els.themeToggle.setAttribute('aria-label', els.themeToggle.title);
+  els.heroCost.title = t('widget.cost');
   document.querySelectorAll('[data-i18n]').forEach((node) => { node.textContent = t(node.getAttribute('data-i18n')); });
   els.trendFilter.setAttribute('aria-label', t('dashboard.filter.title'));
   els.trendFilterSearch.placeholder = t('dashboard.filter.search');
@@ -525,7 +530,7 @@ function applyTranslations() {
 
 function applyAppearance(settings) {
   glassRenderingApi?.applyNativeMaterialClasses?.(nativeMaterialState);
-  const opacity = Math.min(100, Math.max(0, settings?.glassOpacity ?? 35)) / 100;
+  const opacity = Math.min(100, Math.max(0, settings?.glassOpacity ?? 85)) / 100;
   const depth = (glassRenderingApi?.usesNativeMaterial?.(nativeMaterialState) ? 32 : Math.min(100, Math.max(0, settings?.glassBlur ?? 0))) / 100;
   const root = document.documentElement.style;
   root.setProperty('--glass-alpha', opacity.toFixed(2));
@@ -554,6 +559,7 @@ function applyFontSettings(settings) {
 }
 
 function applyThemeColors(overrides) {
+  document.documentElement.classList.toggle('widget-light', themePresetsApi.isLightHex(overrides?.bg));
   const root = document.documentElement.style;
   for (const { name, value } of themePresetsApi.themeCssVarEntries(overrides)) {
     if (value) root.setProperty(name, value);
@@ -562,12 +568,20 @@ function applyThemeColors(overrides) {
 }
 
 function applyVendorColorOverrides(overrides) {
-  const merged = themePresetsApi.mergeVendorColors(BRAND_VENDOR_COLORS, overrides);
+  const light = document.documentElement.classList.contains('widget-light');
+  const gemini = light ? '#2563eb' : '#60a5fa';
+  const grok = light ? '#475569' : '#94a3b8';
+  const merged = themePresetsApi.mergeVendorColors({
+    ...BRAND_VENDOR_COLORS, gemini, antigravity: gemini, grok, xai: grok,
+    codex: light ? '#0d9488' : '#2dd4bf', claude: light ? '#ea580c' : '#fb923c',
+    deepseek: light ? '#6d28d9' : '#a78bfa'
+  }, overrides);
   charts.applyVendorColors(merged);
+  charts.clientColors.gemini = merged.gemini;
 }
 
 function formatCompact(value) {
-  return compactTokenApi.formatCompactTokens(value, effectiveCompactTokenUnits(), state.locale);
+  return compactTokenApi.formatCompactTokens(value, effectiveCompactTokenUnits(), state.locale, { style: 'tray' });
 }
 
 function formatExactTokens(value) {
@@ -942,7 +956,7 @@ function renderDailyLedger(overview, axis = 'client', selection = null) {
       + `<span>${escapeHtml(shortDate(row.date))}</span>`
       + `<span class="dash-ledger-tool">${toolHtml}</span>`
       + `<span class="dash-ledger-num">${escapeHtml(formatCompact(row.tokens))}</span>`
-      + `<span class="dash-ledger-num">${escapeHtml(formatCost(row.cost, row.unpricedTokens))}</span>`
+      + `<span class="dash-ledger-num" title="${escapeHtml(t('widget.cost'))}">${escapeHtml(formatCost(row.cost, row.unpricedTokens))}</span>`
       + `<span class="dash-ledger-delta${deltaCls}">${escapeHtml(deltaText)}</span>`
       + `</div>`;
   }).join('');
@@ -1145,6 +1159,18 @@ function breakdownSessionMeta(row) {
   });
 }
 
+function accountBreakdownHtml(rows, activeAlias) {
+  return '<div class="dash-accounts" id="dashAccounts">' + rows.map(account => {
+    const label = account.unattributed ? t('antigravity.accountUsage.unattributed') : account.key;
+    const active = !account.unattributed && account.key === activeAlias;
+    return `<div class="dash-account">`
+      + `<span class="dash-account-label${active ? ' is-active' : ''}">${escapeHtml(label)}</span>`
+      + `<span class="dash-account-share">${escapeHtml(sharePercent(account.share))}</span>`
+      + `<b>${escapeHtml(formatCompact(account.tokens))}</b>`
+      + `<span class="dash-bd-cost" title="${escapeHtml(t('widget.cost'))}">${escapeHtml(formatCost(account.costUsd))}</span></div>`;
+  }).join('') + '</div>';
+}
+
 function renderBreakdown(overview) {
   const elsBreakdown = els.breakdown || document.getElementById('dashBreakdown');
   if (!elsBreakdown) return;
@@ -1174,8 +1200,15 @@ function renderBreakdown(overview) {
     return;
   }
 
+  const accounts = overview.accountRows;
+  const tool = groups.find(group => group.kind === 'client')?.rows.find(row => row.id === 'antigravity');
+  const expandable = tool && accounts?.length && !overview.periodData?.derivedFromHistory
+    && accounts.reduce((sum, row) => sum + row.tokens, 0) === tool.tokens
+    && Math.abs(accounts.reduce((sum, row) => sum + row.costUsd, 0) - tool.cost) < 1e-8;
+  const accountHtml = expandable && state.accountsExpanded
+    ? accountBreakdownHtml(accounts, state.stats?.antigravityAccounts?.activeAlias) : '';
   const nextSig = JSON.stringify([
-    state.breakdownMode,
+    state.breakdownMode, Boolean(expandable), accountHtml,
     state.locale,
     groups.map((g) => [g.kind, g.rows.map((r) => [r.id, r.sessionCount > 0])])
   ]);
@@ -1204,6 +1237,8 @@ function renderBreakdown(overview) {
           fill.style.setProperty('--bar-scale', w);
         }
         if (valEl) valEl.textContent = formatCompact(row.tokens);
+        const costEl = rowEl.querySelector('.dash-bd-cost');
+        if (costEl) costEl.textContent = formatCost(row.cost, row.unpricedTokens);
         if (pctEl) pctEl.textContent = `${(row.share * 100).toFixed(1)}%`;
         const metaEl = rowEl.querySelector('.dash-bd-name-meta');
         if (metaEl) metaEl.textContent = breakdownSessionMeta(row);
@@ -1228,12 +1263,15 @@ function renderBreakdown(overview) {
         const meta = breakdownSessionMeta(row);
         const nameHtml = `<span class="dash-bd-name-text">${escapeHtml(row.label)}</span>`
           + (meta ? `<span class="dash-bd-name-meta">${escapeHtml(meta)}</span>` : '');
-        return `<div class="dash-bd-row" data-bd-kind="${g.kind}" data-bd-id="${escapeHtml(row.id)}" tabindex="0" role="button">`
+        const disclosure = expandable && row === tool
+          ? ` aria-expanded="${state.accountsExpanded}"${state.accountsExpanded ? ' aria-controls="dashAccounts"' : ''}` : '';
+        return `<div class="dash-bd-row" data-bd-kind="${g.kind}" data-bd-id="${escapeHtml(row.id)}" tabindex="0" role="button"${disclosure}>`
           + `<span class="dash-bd-name">${iconHtml}${nameHtml}</span>`
           + `<div class="dash-bd-bar-bg"><div class="dash-bd-bar-fill" data-motion-key="${motionKey}" data-w="${row.relWidth.toFixed(4)}" data-c="${color}"></div></div>`
           + `<span class="dash-bd-val">${escapeHtml(formatCompact(row.tokens))}</span>`
           + `<span class="dash-bd-pct">${pctGrand}%</span>`
-          + `</div>`;
+          + `<span class="dash-bd-cost" title="${escapeHtml(t('widget.cost'))}">${escapeHtml(formatCost(row.cost, row.unpricedTokens))}</span>`
+          + `</div>` + (disclosure ? accountHtml : '');
       }).join('');
       return `<div class="dash-breakdown-group"><div class="dash-breakdown-title" data-i18n="${g.titleKey}">${escapeHtml(t(g.titleKey))}</div>${html}</div>`;
     }).join('');
@@ -1841,6 +1879,12 @@ function formatQuotaWindowReading(win, shownPct) {
 
 function renderQuotas(overview) {
   if (!els.quotas) return;
+  if (els.activeAccount) {
+    const alias = overview?.activeMachine && !overview.activeMachine.isLocal
+      ? '' : state.stats?.antigravityAccounts?.activeAlias;
+    els.activeAccount.hidden = !alias;
+    els.activeAccount.textContent = alias || '';
+  }
   const accounts = overview?.quotas || [];
   const prevScrollTop = els.quotas.scrollTop || 0;
   const motionSnapshot = homeLimitMotion ? homeLimitMotion.capture(els.quotas) : null;
@@ -1950,11 +1994,11 @@ function renderQuotas(overview) {
       ? `<span class="${escapeHtml(acc.iconClass)}" aria-hidden="true"></span>`
       : `<span class="home-list-mark dash-quota-mark" aria-hidden="true"></span>`;
     const resetsCount = Math.max(0, Number(acc.resetCount || 0));
-    const accountDisplayName = escapeHtml(acc.name || acc.providerId);
+    const accountDisplayName = escapeHtml(acc.name?.includes('@') ? acc.providerId : acc.name || acc.providerId);
     const titleHtml = resetsCount > 0
       ? `<span class="home-limit-account-title"><span class="home-list-name">${accountDisplayName}</span><span class="home-limit-resets" role="img" aria-label="${escapeHtml(t('home.limitResets', { count: resetsCount }))}"><span class="home-limit-resets-icon" aria-hidden="true"></span><span class="home-limit-resets-count">${resetsCount}</span></span></span>`
       : `<span class="home-list-name">${accountDisplayName}</span>`;
-    const planHtml = acc.plan
+    const planHtml = acc.plan && !acc.plan.includes('@')
       ? `<span class="home-limit-plan" aria-label="${escapeHtml(acc.plan)}">${escapeHtml(acc.plan)}</span>`
       : '';
 
@@ -2195,23 +2239,14 @@ function ghostTopologyNodeHtml(withBar) {
 function renderWorkPanel(overview) {
   if (!els.workPanel) return;
   const allSessions = overview?.sessions || [];
-  const runningSessions = allSessions.filter((s) => s.activityState === 'running' || s.activityState === 'waiting');
-
   const titleKey = state.workMode === 'devices'
     ? 'dashboard.work.devices'
     : (state.workMode === 'workspaces' ? 'dashboard.work.workspaces' : 'dashboard.work.sessions');
   if (els.workTitle) els.workTitle.textContent = t(titleKey);
 
   if (els.workSummary) {
-    if (runningSessions.length > 0) {
-      els.workSummary.textContent = t('dashboard.fleet.activeAgents', { count: runningSessions.length });
-    } else if (overview?.fleet?.isFleetMode) {
-      const online = overview.fleet.fleetTotals?.onlineCount || 0;
-      const total = overview.fleet.machines?.length || 0;
-      els.workSummary.textContent = `${online}/${total}`;
-    } else {
-      els.workSummary.textContent = allSessions.length ? `${allSessions.length}` : '';
-    }
+    els.workSummary.textContent = state.workMode === 'workspaces'
+      ? String(overview?.workspaces?.length || 0) : String(allSessions.length);
   }
 
   if (state.workMode === 'devices') {
@@ -2343,7 +2378,7 @@ function renderWorkPanel(overview) {
           + `</div>`
           + `<div class="dash-project-line">`
           + `<div class="dash-project-sub"></div>`
-          + `<span class="dash-row-cost">${escapeHtml(formatCost(ws.cost, ws.unpricedTokens))}</span>`
+          + `<span class="dash-row-cost" title="${escapeHtml(t('widget.cost'))}">${escapeHtml(formatCost(ws.cost, ws.unpricedTokens))}</span>`
           + `</div>`
           + `<div class="dash-project-bar"><div class="dash-project-bar-fill" data-w="${ws.relWidth.toFixed(4)}" data-bg="${escapeHtml(ws.color)}"></div></div>`
           + `</div>`
@@ -2355,7 +2390,8 @@ function renderWorkPanel(overview) {
     return;
   }
 
-  const list = state.workMode === 'running' ? runningSessions : allSessions;
+  const list = state.workMode === 'running'
+    ? allSessions.filter(session => session.activityState === 'running' || session.activityState === 'waiting') : allSessions;
   const incompleteFooter = state.workMode === 'sessions' && overview?.sessionsIncomplete
     ? `<div class="dash-quotas-empty">${escapeHtml(t('sessions.incomplete'))}</div>`
     : '';
@@ -3819,6 +3855,7 @@ function syncedSessionPagesRevisionsKey(stats, periodKey) {
       stats.snapshot.source,
       periodKey,
       Object.entries(revisions).sort(),
+      stats.antigravityAccounts?.revision,
       stats.localFixedRangeRevision || '',
       stats.deviceHistoryRevision || '',
       dayKeys.sort(),
@@ -3956,6 +3993,16 @@ function attachSyncedSessionPages(stats) {
           ...(nextStats.periods || {}),
           [periodKey]: attachedPeriod
         },
+        ...(entry.antigravityAccounts && entry.revisionsKey === revisionsKey ? {
+          antigravityAccounts: {
+            ...nextStats.antigravityAccounts,
+            byPeriod: { ...nextStats.antigravityAccounts?.byPeriod, ...entry.antigravityAccounts.byPeriod },
+            byDevice: Object.fromEntries((nextDevices || []).map(device => [device.deviceId, {
+              ...nextStats.antigravityAccounts?.byDevice?.[device.deviceId],
+              ...entry.antigravityAccounts.byDevice?.[device.deviceId]
+            }]))
+          }
+        } : {}),
         syncedFixedPeriodDeviceWindows: {
           ...(nextStats.syncedFixedPeriodDeviceWindows || {}),
           [periodKey]: Object.fromEntries(entry.devices.filter(device => device.range)
@@ -4128,6 +4175,7 @@ function ensureSyncedSessionPages(targetPeriodKey = state.periodKey) {
           calendarKey,
           snapshot: { id: snapshot.id, source: snapshot.source },
           period: result.period,
+          antigravityAccounts: result.antigravityAccounts,
           devices: Array.isArray(result.devices) ? result.devices : [],
           range: result.range || null,
           detailsAvailable: result.detailsAvailable === true,
@@ -4405,7 +4453,12 @@ function renderNow() {
       grokBotCount: (count) => t('sessions.grokBotCount', { count })
     }
   }) || null;
-  if (overview) overview.nextFixedPeriodExpiryAt = nextFixedPeriodExpiryAt;
+  if (overview) {
+    overview.nextFixedPeriodExpiryAt = nextFixedPeriodExpiryAt;
+    const accounts = state.stats?.antigravityAccounts;
+    const periods = overview.activeMachine ? accounts?.byDevice?.[overview.activeMachine.deviceId] : accounts?.byPeriod;
+    overview.accountRows = periods?.[state.periodKey];
+  }
   const justExpired = overview?.fleet?.accountingExpired && !state.overview?.fleet?.accountingExpired;
   closeRolledOverAccountingDrawer(state.overview, overview);
   state.overview = overview;
@@ -4424,7 +4477,6 @@ function renderNow() {
   const accountingStatus = overview?.hero.accountingStatus;
   const hasStats = accountingStatus === 'ready' || accountingStatus === 'partial';
   if (state.tab === 'subscriptions') state.tab = 'activity';
-  if (state.workMode === 'devices') state.workMode = 'sessions';
   els.empty.classList.toggle('hidden', hasHistory || hasStats || state.tab === 'trends');
   els.trendsPane.classList.toggle('hidden', state.tab !== 'trends');
   els.activityPane.classList.toggle('hidden', state.tab !== 'activity');
@@ -4467,11 +4519,6 @@ function renderNow() {
   });
   els.breakdownModeBtns.forEach((b) => {
     const active = b.dataset.bd === state.breakdownMode;
-    b.classList.toggle('active', active);
-    b.setAttribute('aria-pressed', String(active));
-  });
-  els.workModeBtns.forEach((b) => {
-    const active = b.dataset.work === state.workMode;
     b.classList.toggle('active', active);
     b.setAttribute('aria-pressed', String(active));
   });
@@ -5064,6 +5111,7 @@ async function boot() {
       nativeMaterialState = glassRenderingApi.normalizeNativeMaterialState(next);
       glassRenderingApi.applyNativeMaterialClasses(nativeMaterialState);
       applyAppearance(state.settings || {});
+      if (state.settings) render();
     });
   }
   const materialQueryRevision = nativeMaterialRevision;
@@ -5135,7 +5183,8 @@ window.tokenMonitor.onSettingsPush?.((next) => {
   // so a changed preference still repaints below.
   const previousReduceMotion = state.reduceMotion;
   applyAppearance(state.settings);
-  let needsRender = destinationChanged;
+  let needsRender = destinationChanged || ['themeBase', 'themeColors', 'vendorColors', 'macGlassFollowSystem'].some(key =>
+    key in next && JSON.stringify(next[key]) !== JSON.stringify(previousSettings?.[key]));
   const nextLocale = i18n.resolveLocale(state.settings.locale || state.settings.language, navigator.languages);
   if (state.locale !== nextLocale) {
     state.locale = nextLocale;
@@ -5672,13 +5721,6 @@ els.breakdownModeBtns.forEach((b) => b.addEventListener('click', () => {
   render();
 }));
 
-els.workModeBtns.forEach((b) => b.addEventListener('click', () => {
-  if (state.workMode === b.dataset.work) return;
-  state.workMode = b.dataset.work;
-  state.motion = 'update';
-  activateSegButton(els.workModeBtns, b);
-  render();
-}));
 
 els.deviceMenu?.addEventListener('keydown', (event) => {
   const items = Array.from(els.deviceMenu.querySelectorAll('.dash-device-menu-item'));
@@ -5806,6 +5848,11 @@ els.topology?.addEventListener('keydown', handleKeyboardClick);
 els.breakdown?.addEventListener('click', (ev) => {
   const rowEl = ev.target.closest('.dash-bd-row[data-bd-kind]');
   if (!rowEl || !state.overview) return;
+  if (rowEl.hasAttribute('aria-expanded')) {
+    state.accountsExpanded = !state.accountsExpanded;
+    renderBreakdown(state.overview);
+    return;
+  }
   const kind = rowEl.dataset.bdKind;
   const id = rowEl.dataset.bdId;
   const list = kind === 'model' ? state.overview.models : state.overview.tools;
@@ -5892,6 +5939,10 @@ window.addEventListener('keydown', (ev) => {
   }
 });
 
+els.themeToggle.addEventListener('click', () => {
+  const themeBase = document.documentElement.classList.contains('widget-light') ? 'dark' : 'light';
+  void saveDashboardSettings({ themeBase, themeColors: themePresetsApi.WIDGET_PALETTES[themeBase], macGlassFollowSystem: false, pluginSkinRef: null }, { shortcut: true });
+});
 els.refreshBtn.addEventListener('click', () => { void manualRefresh(); });
 els.minBtn.addEventListener('click', () => window.tokenMonitor.dashboard.minimize());
 els.closeBtn.addEventListener('click', () => window.tokenMonitor.dashboard.close());

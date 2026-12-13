@@ -362,7 +362,8 @@ const {
   createRendererSnapshots,
   createStatsPresentationCache,
   createStatsPublicationBatcher,
-  rendererStats
+  rendererStats,
+  dashboardAccounts
 } = require('./statsPublisher');
 const { rendererNeedsStatsWhileHidden } = require('./statsPushPolicy');
 const { buildStatsDelta, fingerprintStats } = require('../shared/statsDelta');
@@ -2997,16 +2998,25 @@ function antigravityAccountsForStats(stats) {
     ? collected.allTime || collected.periods?.allTime : local?.periods?.allTime;
   const observedAt = local?.updatedAt || stats.updatedAt;
   const observedMs = Date.parse(stats.updatedAt || '') || Date.now();
+  const devices = mode === 'sync' ? stats.devices || [] : [];
+  const byDevice = Object.fromEntries(devices.map(device => [device.deviceId, {}]));
   const byPeriod = Object.fromEntries(Object.entries(stats.periods).map(([name, period]) => {
     const range = stats.nativeRangeWindows?.[name];
     const localPeriod = range ? period : name === 'allTime' ? localAllTime
       : local && !isPeriodExpired(local, name, observedMs) ? local.periods?.[name] : null;
+    for (const device of devices) {
+      const scoped = device.periods?.[name];
+      if (!scoped?.clients?.antigravity) continue;
+      byDevice[device.deviceId][name] = attributePeriod(scoped, name, {
+        range, periodWindows: local?.periodWindows, observedAt, localPeriod: device === local ? localPeriod || {} : {}
+      });
+    }
     return [name, attributePeriod(period, name, {
       range, periodWindows: local?.periodWindows, observedAt, localPeriod: localPeriod || {}
     })];
   }));
   const aliases = [...new Set(Object.values(settings.antigravityAccountAliases).filter(Boolean))];
-  return { byPeriod, ...metadata, aliases };
+  return { byPeriod, byDevice, ...metadata, aliases, revision: antigravityAttributionRevision };
 }
 
 // Every input besides `stats` belongs in the cache key, or a settings change
@@ -8110,13 +8120,15 @@ async function resolveSyncedPeriodForStats(stats, source, selection, { loadHisto
     const local = fixed.devices.find(device => device.deviceId === settings.deviceId);
     const sessions = local ? Object.values(fixed.period.sessions || {})
       .filter(session => session.sourceDevice?.deviceId === local.deviceId) : [];
+    const attributionOptions = {
+      range: local?.range, periodWindows: local?.periodWindows, localPeriod: { ...local?.period, sessions }
+    };
     result.antigravityAccounts = {
       ...metadata,
-      byPeriod: { [selection]: attributePeriod(fixed.period, selection, {
-        range: local?.range,
-        periodWindows: local?.periodWindows,
-        localPeriod: { ...local?.period, sessions }
-      }) }
+      byPeriod: { [selection]: attributePeriod(fixed.period, selection, attributionOptions) },
+      byDevice: Object.fromEntries(fixed.devices.map(device => [device.deviceId, {
+        [selection]: attributePeriod(device.period || {}, selection, device === local ? attributionOptions : { localPeriod: {} })
+      }]))
     };
   }
   return result;
@@ -8966,6 +8978,7 @@ app.whenReady().then(() => {
       refreshLimitStatsPresentation();
     }
     if (JSON.stringify(settings.antigravityAccountAliases) !== JSON.stringify(previousSettingsState.antigravityAccountAliases)) {
+      antigravityAttributionRevision += 1;
       sendStatsPresentationToRenderer();
     }
     if (JSON.stringify(settings.modelAliases) !== JSON.stringify(previousSettingsState.modelAliases)
@@ -9561,7 +9574,10 @@ app.whenReady().then(() => {
   });
   ipcMain.handle('dashboard:getHistory', (_event, options) => getDashboardHistory(options));
   ipcMain.handle('stats:fixedPeriod', (event, snapshotId, source, selection, deviceId) => (
-    getSyncedFixedPeriod(snapshotId, source, selection, deviceId, event.sender === mainWindow?.webContents)
+    getSyncedFixedPeriod(snapshotId, source, selection, deviceId,
+      event.sender === mainWindow?.webContents || event.sender === dashboardWindow?.webContents)
+      .then(result => result?.antigravityAccounts && event.sender !== mainWindow?.webContents
+        ? { ...result, antigravityAccounts: dashboardAccounts(result.antigravityAccounts) } : result)
   ));
   ipcMain.on('dashboard:ready', (event) => {
     const win = BrowserWindow.fromWebContents(event.sender);

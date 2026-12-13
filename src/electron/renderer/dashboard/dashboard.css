@@ -6,14 +6,30 @@
   --surface-top-rim: light-dark(rgba(255, 255, 255, 0.45), rgba(255, 255, 255, 0.05));
   --surface-border: light-dark(rgba(var(--line-rgb), 0.10), rgba(var(--overlay-rgb), 0.072));
   --dash-card-radius: 14px;
-  --dash-card-bg: light-dark(rgba(var(--overlay-rgb), 0.0208), rgba(var(--overlay-rgb), 0.0117));
-  --dash-card-border: light-dark(rgba(var(--line-rgb), 0.085), rgba(var(--line-rgb), 0.068));
-  --dash-card-shadow: none;
+  --rim: rgba(255, 255, 255, .14);
+  --shine: rgba(255, 255, 255, .15);
+  --widget-line: rgba(255, 255, 255, .085);
+  --signal: #34d399;
+  --alert: #fb7185;
+  --dash-card-bg: rgba(255, 255, 255, .042);
+  --dash-card-border: var(--widget-line);
+  --dash-card-shadow: inset 0 1px 0 var(--shine);
+  --dash-bg: rgba(var(--glass-rgb, 15, 18, 26), var(--glass-alpha, .85));
   --dash-content-width: 1380px;
   --dash-gutter: 22px;
   --dash-card-gap: 14px;
   --dash-header-padding-block: 9px;
   --dash-primary-cols: minmax(0, 1.85fr) minmax(292px, 0.95fr);
+}
+
+:root.widget-light {
+  --rim: rgba(15, 23, 42, .11);
+  --shine: rgba(255, 255, 255, .92);
+  --widget-line: rgba(15, 23, 42, .08);
+  --signal: #059669;
+  --alert: #e11d48;
+  --dash-card-bg: rgba(255, 255, 255, .74);
+  --dash-bg: rgba(var(--glass-rgb, 248, 250, 254), min(1, calc(var(--glass-alpha, .85) + .03)));
 }
 
 html, body {
@@ -25,7 +41,8 @@ html, body {
 body {
   font-family: var(--ui-font, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif);
   color: var(--text);
-  background: var(--glass);
+  background: var(--dash-bg);
+  font-variant-numeric: tabular-nums;
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -52,6 +69,7 @@ html.native-high-contrast .dash-drawer {
 /* Blurred source root: everything inside #dashShell receives masked SVG Gaussian blur
    via contentBlur.js whenever top-layer popovers (#dashTooltip, #dashDeviceMenu, #dashDrawer) open. */
 .dash-shell {
+  box-shadow: inset 0 0 0 1px var(--rim), inset 0 1px 0 var(--shine);
   flex: 1;
   min-height: 0;
   display: flex;
@@ -438,6 +456,19 @@ html.native-liquid-glass .seg-indicator {
   background: rgba(var(--overlay-rgb), 0.12);
   border-color: var(--surface-border);
 }
+
+#dashThemeToggle svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+}
+#dashThemeToggle { color: #fbbf24; }
+.widget-light #dashThemeToggle { color: #2563eb; }
+:root:not(.widget-light) #dashThemeToggle .icon-moon,
+.widget-light #dashThemeToggle .icon-sun { display: none; }
 
 .icon-button.refresh-button {
   width: 26px;
@@ -2021,20 +2052,28 @@ html.native-liquid-glass .dash-skyline-reset-btn {
   position: static;
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
-  gap: 14px 28px;
+  gap: 10px 14px;
   align-items: start;
   overflow: visible;
   scrollbar-width: none;
   padding-right: 0;
 }
-.dash-quotas-col .dash-quotas-list > .home-limit-account {
+#dashQuotas > .home-limit-account {
   grid-column: auto;
   grid-template-columns: 10px fit-content(42%) fit-content(26%) minmax(44px, 1fr) auto;
   column-gap: 8px;
   row-gap: 6px;
-  padding: 0;
+  padding: 9px 11px;
+  background: var(--dash-card-bg);
+  border: 1px solid var(--widget-line);
+  border-radius: 11px;
+  box-shadow: var(--dash-card-shadow);
 }
-.dash-quotas-col .dash-quotas-list > .home-limit-account + .home-limit-account::before {
+#dashQuotas > .home-limit-account:has(.is-low, .is-exhausted) {
+  border-color: color-mix(in srgb, var(--alert) 45%, transparent);
+}
+#dashQuotas :is(.home-limit-value-low, .home-limit-value-critical) { color: var(--alert); }
+#dashQuotas > .home-limit-account + .home-limit-account::before {
   display: none;
 }
 .dash-quotas-list::-webkit-scrollbar { display: none; }
@@ -2219,6 +2258,60 @@ html.native-liquid-glass .dash-skyline-reset-btn {
   transition: background-color 140ms ease;
 }
 .dash-bd-row:hover { background: rgba(var(--overlay-rgb), 0.05); }
+
+#dashBreakdown .dash-bd-row[data-bd-kind] {
+  grid-template-columns: minmax(90px, 1.35fr) minmax(24px, .9fr) auto 42px minmax(56px, auto);
+  gap: 8px;
+}
+.dash-bd-row[aria-expanded] .dash-bd-name::after {
+  content: '';
+  flex: none;
+  width: 5px;
+  height: 5px;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(-45deg);
+}
+.dash-bd-row[aria-expanded="true"] .dash-bd-name::after { transform: rotate(45deg); }
+.dash-bd-cost { color: var(--muted); font-size: 11px; text-align: right; white-space: nowrap; }
+.dash-accounts {
+  margin: 2px 0 5px 6px;
+  border-inline-start: 1px solid var(--rim);
+  padding-inline-start: 14px;
+}
+.dash-account {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(54px, auto) minmax(60px, auto);
+  gap: 8px;
+  align-items: center;
+  min-height: 23px;
+  font-size: 11px;
+}
+.dash-account b { text-align: right; }
+.dash-account-share, .dash-active-account {
+  background: var(--widget-line);
+  padding: 2px 6px;
+  border-radius: 5px;
+  font-size: 10px;
+}
+.dash-active-account {
+  margin-inline-end: auto;
+  padding: 3px 9px;
+  border-radius: 20px;
+  max-width: 40%;
+  font-size: 11px;
+}
+.dash-account-label, .dash-active-account { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.dash-active-account::before, .dash-account-label.is-active::before {
+  content: '';
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-inline-end: 6px;
+  vertical-align: middle;
+  border-radius: 50%;
+  background: var(--signal);
+}
 
 .dash-bd-name {
   display: flex;

@@ -98,7 +98,9 @@ function withoutSessionDetail(period, keepProjects = false) {
 function rendererStats(stats, { dashboard = false } = {}) {
   if (!stats || typeof stats !== 'object') return stats;
   const result = { ...stats };
-  if (dashboard) delete result.antigravityAccounts;
+  if (dashboard && result.antigravityAccounts) {
+    result.antigravityAccounts = dashboardAccounts(result.antigravityAccounts);
+  }
   const allTime = stats.periods?.allTime;
   if (allTime && typeof allTime === 'object' && 'sessions' in allTime) {
     const { sessions: _sessions, ...summary } = allTime;
@@ -170,4 +172,26 @@ function createRendererSnapshots(options = {}) {
   };
 }
 
-module.exports = { createRendererSnapshots, createStatsPresentationCache, createStatsPublicationBatcher, rendererStats };
+function dashboardAccounts({ activeAlias, byPeriod, byDevice, revision }) {
+  const shortAlias = alias => typeof alias === 'string' && /^[\p{L}\p{N}_.-]{1,32}$/u.test(alias) ? alias : '';
+  const project = periods => Object.fromEntries(Object.entries(periods).map(([period, rows]) => {
+    const safe = [];
+    const remainder = { unattributed: true, tokens: 0, costUsd: 0, share: 0 };
+    for (const { key, unattributed, tokens, costUsd, share } of rows) {
+      if (!unattributed && shortAlias(key)) safe.push({ key, tokens, costUsd, share });
+      else {
+        remainder.tokens += tokens;
+        remainder.costUsd += costUsd;
+        remainder.share += share;
+      }
+    }
+    if (remainder.tokens || remainder.costUsd) safe.push(remainder);
+    return [period, safe];
+  }));
+  return {
+    activeAlias: shortAlias(activeAlias), revision, byPeriod: project(byPeriod),
+    byDevice: Object.fromEntries(Object.entries(byDevice || {}).map(([id, periods]) => [id, project(periods)]))
+  };
+}
+
+module.exports = { createRendererSnapshots, createStatsPresentationCache, createStatsPublicationBatcher, rendererStats, dashboardAccounts };

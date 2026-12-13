@@ -96,9 +96,11 @@ If you use a custom status line, have that script pass the same stdin JSON to `c
 
 Token/session totals are machine-local activity. They are not deduplicated by Google email and do not use the standalone OAuth credentials described below. Changes to quota identity or account aggregation must not alter usage attribution.
 
-### Account usage on the widget
+### Account usage on the widget and Dashboard
 
 The main widget shows the selected period’s Antigravity usage by account in Tools and Limits. Edit `antigravityAccountAliases` in the widget’s local `settings.json` to assign nicknames to emails, then click Refresh. Empty entries are added when `~/agy-usage-log.jsonl` or `~/agy-account-windows.jsonl` introduces an email.
+
+On the Dashboard, expand Antigravity under By Tool to see the selected period’s account shares. The Limits header marks the active local alias. Only short aliases (up to 32 letters, digits, dots, underscores or hyphens) appear in the breakdown; other labels count as Unattributed. If the account rows do not match the displayed tool totals, the Dashboard omits the breakdown rather than estimating a split.
 
 The CLI log identifies existing Tokscale sessions by session ID. Desktop requests use the account active at the request timestamp according to the switch log. A switch takes effect at its recorded time, and the last switch stays in effect until the next one. A desktop session whose cache is gone can be attributed when both of its timestamps belong to one recorded window. Usage with no matching account evidence, including peer usage and history that has only totals, appears as Unattributed.
 

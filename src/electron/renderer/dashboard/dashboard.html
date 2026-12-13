@@ -30,6 +30,10 @@
         </div>
 
         <div class="dash-header-actions">
+          <button id="dashThemeToggle" type="button" class="icon-button" aria-label="Switch theme">
+            <svg class="widget-icon icon-sun" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="3"/><path d="M8 2v1.5M8 12.5V14M2 8h1.5M12.5 8H14M3.76 3.76l1.06 1.06M11.18 11.18l1.06 1.06M12.24 3.76l-1.06 1.06M4.82 11.18l-1.06 1.06"/></svg>
+            <svg class="widget-icon icon-moon" viewBox="0 0 16 16" aria-hidden="true"><path d="M12.6 10.2A4.8 4.8 0 0 1 5.8 3.4a4.9 4.9 0 1 0 6.8 6.8Z"/></svg>
+          </button>
           <button id="refreshBtn" type="button" class="icon-button refresh-button" aria-label="Refresh"><span class="refresh-button-icon" aria-hidden="true"></span><span class="refresh-button-spinner" aria-hidden="true"></span></button>
           <button id="dashSettingsTrigger" type="button" class="icon-button settings-icon-button dash-settings-trigger" popovertarget="dashSettings" aria-label="Dashboard settings"></button>
           <button id="minBtn" type="button" class="icon-button" aria-label="Minimize">−</button>
@@ -162,6 +166,7 @@
               <section id="dashQuotasCard" class="dash-glass-card dash-quotas-col home-module-limits">
                 <div class="dash-section-head">
                   <h2 class="dash-section-title" data-i18n="home.limits">Limits</h2>
+                  <span id="dashActiveAccount" class="dash-active-account" hidden></span>
                   <span id="dashQuotasCount" class="dash-surface-sub"></span>
                 </div>
                 <div class="dash-quotas-viewport">
@@ -176,13 +181,8 @@
               <section class="dash-glass-card dash-work-col">
                 <div class="dash-section-head">
                   <div class="dash-work-heading">
-                    <h2 id="dashWorkTitle" class="dash-section-title" data-i18n="dashboard.work.sessions">Sessions</h2>
+                    <h2 id="dashWorkTitle" class="dash-section-title" data-i18n="dashboard.work.workspaces">Workspaces</h2>
                     <span id="dashWorkSummary" class="dash-surface-sub"></span>
-                  </div>
-                  <div class="seg seg--sm" data-control="workMode">
-                    <button type="button" class="seg-btn active" data-work="sessions" aria-pressed="true" data-i18n="dashboard.work.all">All</button>
-                    <button type="button" class="seg-btn" data-work="running" aria-pressed="false" data-i18n="dashboard.work.running">Running</button>
-                    <button type="button" class="seg-btn" data-work="workspaces" aria-pressed="false" data-i18n="dashboard.work.workspaces">Workspaces</button>
                   </div>
                 </div>
                 <div id="dashWorkPanel" class="dash-work-list"></div>
