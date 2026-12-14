@@ -205,3 +205,35 @@ body .shell > .settings-panel.hidden { display: none !important; }
   .widget-account, #widgetMeta, #widgetPeriod { font-size: 9px; }
   #widgetLegend { font-size: 8.5px; gap: 4px; }
 }
+/* Hide settings sections and controls superseded by the streamlined widget */
+#settingsPanel .settings-sync-group,
+#settingsPanel .settings-plugins-group,
+#settingsPanel .settings-main-screen-group,
+#settingsPanel #mainSettingsSummary,
+#settingsPanel #edgeDockFeature,
+#settingsPanel #notchFeature,
+#settingsPanel .presence-feature:has(#floatingBubbleInput),
+#settingsPanel .settings-item:has(#trayContentInput),
+#settingsPanel #trayComposer,
+#settingsPanel .settings-item:has(#showTrayProviderBadgeInput),
+#settingsPanel .settings-theme-group,
+#settingsPanel .settings-item:has(#blurInput),
+#settingsPanel .background-image-setting,
+#settingsPanel #backgroundImageOpacityRow,
+#settingsPanel .settings-item:has(#textSizeInput),
+#settingsPanel .settings-font-field,
+#settingsPanel .settings-item:has(#showCompactTotalTokensInput),
+#settingsPanel .settings-item:has(#detailTokensUseCompactUnitsInput),
+#settingsPanel #liveTokenRateScopeRow,
+#settingsPanel .settings-appearance-motion,
+#settingsPanel .settings-appearance-vendors,
+#settingsPanel #appearanceLegacyGroup {
+  display: none !important;
+}
+#settingsPanel #compactTokenUnitsRow {
+  display: flex !important;
+  border-top: 0;
+}
+#settingsPanel .settings-appearance-type .settings-slider-item {
+  border-top: 0;
+}

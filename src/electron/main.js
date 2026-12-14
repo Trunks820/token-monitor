@@ -1566,7 +1566,64 @@ function restoredBounds(saved, { minWidth, minHeight, maxWidth = Infinity, maxHe
   return { x: saved.x, y: saved.y, width, height };
 }
 
+const CAPSULE_SNAP_THRESHOLD = 18;
 let capsuleRestoreBounds = null;
+let capsuleAnchor = null;
+let capsuleSnapTimer = null;
+let snappingCapsule = false;
+
+function snapCapsuleToEdges(bounds, area, threshold = CAPSULE_SNAP_THRESHOLD) {
+  const width = Math.min(bounds.width, area.width);
+  const height = Math.min(bounds.height, area.height);
+  let x = Math.max(area.x, Math.min(area.x + area.width - width, bounds.x));
+  let y = Math.max(area.y, Math.min(area.y + area.height - height, bounds.y));
+  if (Math.abs(x - area.x) <= threshold) x = area.x;
+  else if (Math.abs((area.x + area.width) - (x + width)) <= threshold) x = area.x + area.width - width;
+  if (Math.abs(y - area.y) <= threshold) y = area.y;
+  else if (Math.abs((area.y + area.height) - (y + height)) <= threshold) y = area.y + area.height - height;
+  return { x, y, width, height };
+}
+
+function expandedBoundsFromCapsule(capsuleBounds, restoreSize) {
+  const area = (displayForBounds(capsuleBounds) || screen.getPrimaryDisplay()).workArea;
+  const width = Math.min(restoreSize.width, area.width);
+  const height = Math.min(restoreSize.height, area.height);
+  const x = Math.max(area.x, Math.min(area.x + area.width - width,
+    capsuleBounds.x + Math.round((capsuleBounds.width - width) / 2)));
+  const rawY = capsuleBounds.y + height <= area.y + area.height
+    ? capsuleBounds.y
+    : capsuleBounds.y + capsuleBounds.height - height;
+  const y = Math.max(area.y, Math.min(area.y + area.height - height, rawY));
+  return { x, y, width, height };
+}
+
+function stopCapsuleSnapTimer() {
+  if (capsuleSnapTimer) clearTimeout(capsuleSnapTimer);
+  capsuleSnapTimer = null;
+}
+
+function snapActiveCapsule(win) {
+  if (snappingCapsule || !capsuleRestoreBounds || !win || win !== mainWindow || win.isDestroyed()) return;
+  const cur = win.getBounds();
+  const area = (displayForBounds(cur) || screen.getPrimaryDisplay()).workArea;
+  const snapped = snapCapsuleToEdges(cur, area);
+  if (snapped.x === cur.x && snapped.y === cur.y) return;
+  snappingCapsule = true;
+  try { win.setBounds(snapped); } finally { snappingCapsule = false; }
+}
+
+function scheduleCapsuleEdgeSnap(win, immediate = false) {
+  if (snappingCapsule || !capsuleRestoreBounds || !win || win !== mainWindow || win.isDestroyed()) return;
+  stopCapsuleSnapTimer();
+  if (immediate) {
+    snapActiveCapsule(win);
+    return;
+  }
+  capsuleSnapTimer = setTimeout(() => {
+    capsuleSnapTimer = null;
+    snapActiveCapsule(win);
+  }, 140);
+}
 let persistBoundsTimer = null;
 let floatingBubbleAutoCollapseTimer = null;
 const floatingBubbleState = { collapsed: false, side: null, collapsedBounds: null, expandedBounds: null, suppressNextCollapse: false, contentSize: null };
@@ -7730,6 +7787,8 @@ function createWindow(boundsOverride, options = {}) {
   });
   const onBoundsChange = () => { persistBoundsSoon(); syncTaskbarZOrder(); };
   for (const eventName of ['resize', 'resized', 'move', 'moved']) win.on(eventName, onBoundsChange);
+  win.on('move', () => scheduleCapsuleEdgeSnap(win, false));
+  win.on('moved', () => scheduleCapsuleEdgeSnap(win, true));
   win.on('show', syncTaskbarZOrder);
   win.on('restore', syncTaskbarZOrder);
   win.on('hide', stopTaskbarZOrderKeeper);
@@ -9539,17 +9598,26 @@ app.whenReady().then(() => {
   ipcMain.handle('window:setCapsuleCollapsed', async (event, collapsed) => {
     if (typeof collapsed !== 'boolean' || !mainWindow || mainWindow.isDestroyed() || event.sender !== mainWindow.webContents || floatingBubbleState.collapsed) return false;
     if (collapsed === Boolean(capsuleRestoreBounds)) return collapsed;
+    stopCapsuleSnapTimer();
     if (collapsed === true) {
       const bounds = normalWindowBounds(mainWindow);
       if (!bounds) return false;
       const area = (displayForBounds(bounds) || screen.getPrimaryDisplay()).workArea;
       const width = Math.min(360, area.width);
       const height = 42;
-      const targetBounds = {
-        width, height,
-        x: Math.max(area.x, Math.min(area.x + area.width - width, bounds.x + Math.round((bounds.width - width) / 2))),
-        y: Math.max(area.y, Math.min(area.y + area.height - height, bounds.y))
-      };
+      const unchangedExpanded = capsuleAnchor
+        && Math.abs(bounds.x - capsuleAnchor.expanded.x) <= 4
+        && Math.abs(bounds.y - capsuleAnchor.expanded.y) <= 4;
+      const rawTarget = unchangedExpanded
+        ? { ...capsuleAnchor.capsule, width, height }
+        : {
+            width, height,
+            x: bounds.x + Math.round((bounds.width - width) / 2),
+            y: bounds.y
+          };
+      const targetArea = (displayForBounds(rawTarget) || screen.getPrimaryDisplay()).workArea;
+      const targetBounds = snapCapsuleToEdges(rawTarget, targetArea);
+      capsuleAnchor = null;
       stopPersistBoundsTimer();
       stopFloatingBubbleAutoCollapseTimer();
       capsuleRestoreBounds = bounds;
@@ -9564,8 +9632,11 @@ app.whenReady().then(() => {
         mainWindow.setResizable(false);
       }
     } else if (capsuleRestoreBounds) {
-      const restoreBounds = capsuleRestoreBounds;
+      const curCapsule = mainWindow.getBounds();
+      const restoreBounds = expandedBoundsFromCapsule(curCapsule, capsuleRestoreBounds);
+      capsuleAnchor = { capsule: { ...curCapsule }, expanded: { ...restoreBounds } };
       capsuleRestoreBounds = null;
+      persistWindowBounds(restoreBounds);
       if (process.platform === 'win32' && mainWindowChrome.capsuleCollapsed) {
         await replaceMainWindow(restoreBounds, { capsuleCollapsed: false, focus: true, suppressInitialNumberAnimation: true });
       } else {
