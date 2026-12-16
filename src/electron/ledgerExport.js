@@ -7,7 +7,7 @@ const { execFile } = require('node:child_process');
 const { createHash } = require('node:crypto');
 const { buildLedgerExport, ledgerTimestamp, ledgerFileName } = require('../shared/ledgerExport');
 
-const GIT_TIMEOUT_MS = 30_000;
+const GIT_TIMEOUT_MS = 90_000;
 
 /** @param {string} cwd @param {string[]} args */
 function runGit(cwd, args) {
@@ -18,7 +18,7 @@ function runGit(cwd, args) {
       windowsHide: true,
       env: { ...process.env, GIT_TERMINAL_PROMPT: '0' }
     }, (error, stdout) => {
-      if (error) reject(error);
+      if (error) reject(Object.assign(error, { operation: args[0] }));
       else resolve(String(stdout || ''));
     });
   });
@@ -86,8 +86,11 @@ function createLedgerExporter(attribution, options = {}) {
           await pushLedgerFile(job.outputDir, job.fileName);
           lastPushedKey = job.key;
           setStatus({ state: 'ok', lastOkAt: new Date().toISOString() });
-        } catch {
-          console.warn('[ledger-export] Git push failed; will retry.');
+        } catch (error) {
+          // Never log stderr, which can contain remote credentials.
+          const reason = error instanceof Error && 'operation' in error && 'code' in error
+            ? String(error.operation) + ' ' + String(error.code) : 'unknown';
+          console.warn('[ledger-export] Git push failed; will retry.', reason);
           setStatus({ state: 'error', lastErrorAt: new Date().toISOString() });
         } finally {
           pushInFlight = false;

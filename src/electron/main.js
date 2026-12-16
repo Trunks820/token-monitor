@@ -7,6 +7,9 @@ const path = require('node:path');
 const { contentSecurityPolicyForRequest } = require('./contentSecurityPolicy');
 const { initializeHubProfiles, hubProfilesForRenderer, prepareHubProfilePatch } = require('./hubProfiles');
 const { app, BaseWindow, BrowserWindow, WebContentsView, clipboard, dialog, globalShortcut, ipcMain, nativeImage, nativeTheme, net, Notification, powerMonitor, protocol, screen, session, shell, systemPreferences, webContents } = require('electron');
+const { configureProfile, migrateProfile } = require('./startupSettings');
+const desktopProfile = process.platform === 'win32' && app.isPackaged
+  ? configureProfile(app, os.homedir(), process.env) : null;
 // The renderer's 8 MiB semi-space keeps the long-lived widget lean.
 const RENDERER_JS_FLAGS = '--max-semi-space-size=8 --expose-gc';
 const existingJsFlags = app.commandLine.getSwitchValue('js-flags').trim();
@@ -2166,16 +2169,11 @@ function loadCredentialSettings(saved) {
 
 function readSettings() {
   settingsPath = path.join(app.getPath('userData'), 'settings.json');
-  const settingsFileExisted = fs.existsSync(settingsPath);
   try {
     const defaults = defaultSettings();
-    let saved = {};
-    try {
-      saved = JSON.parse(fs.readFileSync(settingsPath, 'utf8'));
-      if (!saved || typeof saved !== 'object' || Array.isArray(saved)) saved = {};
-    } catch (error) {
-      if (error.code !== 'ENOENT') console.warn(`[settings] Could not load settings.json: ${error.message}`);
-    }
+    const document = require('./startupSettings').readStartupSettings(settingsPath);
+    const settingsFileExisted = document !== null;
+    const saved = document ?? {};
     if (process.platform !== 'win32') {
       try {
         const stat = fs.lstatSync(settingsPath);
@@ -2451,10 +2449,14 @@ function readSettings() {
     Object.assign(merged, normalizeTrayModeSettings(merged));
     return normalizeWindowBehaviorSettings(merged);
   }
-  catch (_error) {
-    const defaults = defaultSettings();
-    Object.assign(defaults, normalizeTrayModeSettings(defaults));
-    return normalizeWindowBehaviorSettings(defaults);
+  catch (error) {
+    // Do not start collectors or persist defaults over an unreadable profile.
+    // Never include the parser message: it can contain private JSON values.
+    const code = error.code || error.name || 'Error';
+    console.error('[settings] Startup failed:', code, String(error.stack || '').split('\n').find(line => /^\s+at /.test(line)) || '');
+    dialog.showErrorBox('Token Monitor', '无法加载设置 (' + code + ')。请检查文件是否被占用、权限及 JSON 格式，修复后重新启动。\n' + settingsPath);
+    app.exit(1);
+    throw error;
   }
 }
 
@@ -8324,6 +8326,9 @@ app.whenReady().then(() => {
     collectRenderers: collectIdleRendererHeaps
   });
   idleHeapCollector.start();
+  migrateProfile(desktopProfile, () => {
+    if (settings.startAtLogin) applyLoginItem(true);
+  });
   syncLoginItemSettingFromOs();
   configureWindowToggleShortcut();
   // The retired in-app npm updater kept upstream tokscale builds here; the

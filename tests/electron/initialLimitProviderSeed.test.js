@@ -12,7 +12,7 @@ const ROOT = path.resolve(__dirname, '../..');
 const main = fs.readFileSync(path.join(ROOT, 'src/electron/main.js'), 'utf8');
 
 test('first-run limit provider seeding is guarded by settings-file and env state', () => {
-  assert.match(main, /const settingsFileExisted = fs\.existsSync\(settingsPath\);/);
+  assert.match(main, /readStartupSettings\(settingsPath\);[\s\S]*?const settingsFileExisted = document !== null;/);
   assert.match(main, /initialLimitProvidersPending = !settingsFileExisted[\s\S]*?TOKEN_MONITOR_LIMIT_PROVIDERS === undefined/);
   assert.match(main, /function seedInitialLimitProviders\(summary\)/);
   assert.match(main, /applyInitialLimitProviderSeed\(initialLimitProvidersPending, summary/);

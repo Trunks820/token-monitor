@@ -1985,7 +1985,7 @@ test('settings provider status waits for stats and refreshes when stats arrive',
     app.indexOf('const statsRenderScheduler =')
   );
   const settingsPush = app.match(/window\.tokenMonitor\.onSettingsPush\?\.\(\(next\) => \{[\s\S]*?\n\}\);/)?.[0] || '';
-  const syncSettings = functionBody(app, 'syncSettingsForm', 'enabledClientSet');
+  const syncSettings = functionBody(app, 'syncSettingsForm', 'applyVisibleSettingsAppearance');
 
   assert.doesNotMatch(renderSettings, /state\.stats \? missingLimitProviderStatus\(\) : 'unavailable'/);
   assert.match(refreshStats, /statsRenderScheduler\.request\(\);/);
@@ -2733,13 +2733,13 @@ test('provider option rerenders reuse the existing switch DOM', () => {
 test('settings pushes sync once while repainting the background main view', () => {
   const app = readRendererFile('app.js');
   const save = functionBody(app, 'saveSettings', 'renderHomeIfVisible');
-  const syncSettings = functionBody(app, 'syncSettingsForm', 'enabledClientSet');
+  const syncSettings = functionBody(app, 'syncSettingsForm', 'applyVisibleSettingsAppearance');
   const settingsPush = app.match(/window\.tokenMonitor\.onSettingsPush\?\.\(\(next\) => \{[\s\S]*?\n\}\);/)?.[0] || '';
 
   assert.match(save, /const settingsPushRevision = state\.settingsPushRevision;/);
   assert.match(save, /if \(state\.settingsPushRevision === settingsPushRevision\) \{\s*preserveSettingsPanelScroll\(syncSettingsForm\);/);
   assert.match(settingsPush, /state\.settingsPushRevision \+= 1;/);
-  assert.match(syncSettings, /if \(!isSettingsSurfaceVisible\(\)\) return;/);
+  assert.match(syncSettings, /if \(isRendererWindowHidden\(\)\) \{[\s\S]*?settingsDomSyncPending = true;\s*return;/);
   assert.doesNotMatch(syncSettings, /\b(?:render|renderLimits|applyFloatingBubbleState)\(/);
   assert.match(settingsPush, /if \(isSettingsSurfaceVisible\(\)\) render\(\); else statsRenderScheduler\.request\(\);/);
   assert.equal([...settingsPush.matchAll(/syncSettingsForm/g)].length, 1);
@@ -2747,7 +2747,7 @@ test('settings pushes sync once while repainting the background main view', () =
 
 test('main limits cache reuses unchanged data and repaints when token units change', () => {
   const app = readRendererFile('app.js');
-  const source = functionBody(app, 'desktopLimitProviders', 'refreshPluginLimitCredentialStatuses') + functionBody(app, 'renderLimits', 'serviceStatusLabel');
+  const source = functionBody(app, 'desktopLimitProviders', 'configuredLimitProviderOrder') + functionBody(app, 'renderLimits', 'serviceStatusLabel');
   let paints = 0;
   const state = { settings: { compactTokenUnits: 'western' }, stats: { limits: { providers: [{ provider: 'muse', source: 'web', status: 'ok' }] } } };
   const context = vm.createContext({

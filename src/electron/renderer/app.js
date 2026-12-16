@@ -10,38 +10,12 @@ const {
 // Limits provider identity comes from its own shared catalog, bound here rather
 // than at its first use below because the icon tables are derived from it.
 const { LIMIT_PROVIDER_CATALOG: LIMIT_PROVIDERS, LIMIT_PROVIDER_IDS } = window.TokenMonitorLimitProviders;
-const limitAccountPanelsApi = window.TokenMonitorLimitAccountPanels;
 const limitUsageItemsApi = window.TokenMonitorLimitUsageItems;
-const accountShellApi = window.TokenMonitorAccountShell;
-const accountProfileRequests = accountShellApi.createRequestGuard();
-const accountProfileStatuses = accountShellApi.createRequestGuard();
-const accountProfileSaves = accountShellApi.createBusyGuard();
-const accountShellErrors = Object.create(null);
-const accountShellErrorTones = Object.create(null);
-let syncContentForm = null;
-
-function setAccountShellError(id, message, tone = 'error') {
-  accountShellErrors[id] = message || '';
-  accountShellErrorTones[id] = tone;
-  renderAccountShellError(id);
-}
-
-function renderAccountShellError(id) {
-  accountShellApi.render({
-    error: document.getElementById(`${id}ErrorMessage`),
-    errorText: accountShellErrors[id] || '',
-    errorTone: accountShellErrorTones[id] || 'error'
-  });
-}
 const { clientColors, fallbackModelColors, modelVendorFor, modelColor } = window.TokenMonitorUsageCharts;
 const motionPreferenceApi = window.TokenMonitorMotionPreference;
 const tokenNumberAnimationApi = window.TokenMonitorTokenNumberAnimation;
-const windowsGlassApi = window.TokenMonitorWindowsGlass;
-const windowsBackdropApi = window.TokenMonitorWindowsBackdropMode;
-const macBackdropApi = window.TokenMonitorMacBackdropMode;
 const glassRenderingApi = window.TokenMonitorGlassRendering;
 const fontSettingsApi = window.TokenMonitorFontSettings;
-const wslStatusPresentationApi = window.TokenMonitorWslStatusPresentation;
 const statsRenderSchedulerApi = window.TokenMonitorStatsRenderScheduler;
 const allTimeSessionsApi = window.TokenMonitorAllTimeSessions;
 const tokenRateApi = window.TokenMonitorTokenRate;
@@ -54,9 +28,6 @@ const vendorPresentationApi = window.TokenMonitorVendorPresentation;
 // also show the marks that have no colour of their own (Factory, the relays).
 const clientsWithIcon = new Set(vendorPresentationApi.VENDOR_IDS);
 const limitMarksWithIcon = new Set(vendorPresentationApi.MARK_IDS);
-
-// Modes whose device list is shared with other machines; only these can remove one.
-const SHARED_SYNC_MODES = new Set(['client', 'host', 'icloud']);
 
 function osIconFor(platform) {
   const prefix = String(platform || '').toLowerCase().split('-')[0];
@@ -94,18 +65,6 @@ function iconKindFor(rowData, breakdown) {
     ? { kind: 'icon', iconClass: `row-icon-${rowData.key}` }
     : { kind: 'dot' };
 }
-
-const LIMIT_PROVIDER_ACCOUNT_NODES = {
-  codex: { group: 'codexAccountGroup', status: 'codexAccountStatus' },
-  opencode: { group: 'opencodeCookieGroup', status: 'opencodeCookieStatus' },
-  cursor: { group: 'cursorAccountGroup', status: 'cursorAccountStatus' },
-  antigravity: { group: 'antigravityAccountGroup', status: 'antigravityAccountStatus' },
-  mimo: { group: 'mimoAccountGroup', status: 'mimoAccountStatus' },
-  workbuddy: { group: 'workbuddyAccountGroup', status: 'workbuddyAccountStatus' },
-  // The only header still summarising this device; the others count every device's accounts.
-  minimax: { group: 'minimaxAccountGroup', status: 'minimaxStatus', localSummary: true },
-  thirdparty: { group: 'thirdpartyAccountGroup', status: 'thirdpartyStatus' }
-};
 const TRAY_ICON_VARIANTS = [
   { id: 'claude-brand', label: 'Claude', after: 'claude' },
   { id: 'chatgpt', label: 'ChatGPT', after: 'codex' }
@@ -119,17 +78,6 @@ const trayIconProviderIds = new Set([
   ...LIMIT_PROVIDER_IDS,
   ...TRAY_ICON_VARIANTS.map((provider) => provider.id)
 ]);
-const TRAY_ICON_PROVIDERS = [
-  ...KNOWN_CLIENTS.flatMap((provider) => [
-    provider,
-    ...TRAY_ICON_VARIANTS.filter((variant) => variant.after === provider.id)
-  ]),
-  ...LIMIT_PROVIDERS
-]
-  .filter((provider, index, providers) => (
-    trayIconProviderIds.has(provider.id)
-    && providers.findIndex((entry) => entry.id === provider.id) === index
-  ));
 const DEFAULT_LIMIT_PROVIDER_ORDER = LIMIT_PROVIDERS.map((provider) => provider.id).join(',');
 const limitProviderOrderApi = window.TokenMonitorLimitProviderOrder;
 const limitProviderPresentationApi = window.TokenMonitorLimitProviderPresentation;
@@ -161,24 +109,14 @@ const homeLimitMotion = window.TokenMonitorHomeLimitMotion.createHomeLimitMotion
 });
 const appUpdatePresentationApi = window.TokenMonitorAppUpdatePresentation;
 const accountIdentityApi = window.TokenMonitorAccountIdentity;
-const clientStatusPresentationApi = window.TokenMonitorClientStatusPresentation;
-const clientHealthPresentationApi = window.TokenMonitorClientHealthPresentation;
 const clientSourceCacheApi = window.TokenMonitorClientSourceCache;
-const clientRescanStateApi = window.TokenMonitorClientRescanState;
 const serviceStatusPresentationApi = window.TokenMonitorServiceStatusPresentation;
 const clientDisplayPreferencesApi = window.TokenMonitorClientDisplayPreferences;
 const qoderDisplayApi = window.TokenMonitorQoderDisplay;
-const qoderCollectionSettingsApi = window.TokenMonitorQoderCollectionSettings;
-const settingsListFilterApi = window.TokenMonitorSettingsListFilter;
-const customPricingFormApi = window.TokenMonitorCustomPricingForm;
 const viewDisplayPreferencesApi = window.TokenMonitorViewDisplayPreferences;
-const verticalDragSortApi = window.TokenMonitorVerticalDragSort;
-const rowDragControllerApi = window.TokenMonitorRowDragController;
 const homeOverviewApi = window.TokenMonitorHomeOverview;
 const homeModulePreferencesApi = window.TokenMonitorHomeModulePreferences;
 const fixedPeriodRangesApi = window.TokenMonitorFixedPeriodRanges;
-const hubBuildPresentationApi = window.TokenMonitorHubBuildPresentation;
-const syncDevicePanelApi = window.TokenMonitorSyncDevicePanel;
 const { limitFillPercent, limitModeSuffix } = window.TokenMonitorLimitDisplayMode;
 const i18n = window.TokenMonitorI18n;
 const currencyApi = window.TokenMonitorCurrency;
@@ -209,62 +147,7 @@ const toolDetailsApi = window.TokenMonitorToolDetails;
 const usageAttributionRowsApi = window.TokenMonitorUsageAttributionRows;
 const projectRowsApi = window.TokenMonitorProjectRows;
 const sessionDetailApi = window.TokenMonitorSessionDetail;
-const windowShortcutApi = window.TokenMonitorWindowShortcut;
-const LIMIT_REFRESH_OPTIONS = [60000, 120000, 300000, 900000, 1800000];
 const WINDOW_BEHAVIOR_VALUES = ['floating', 'normal', 'desktop'];
-const WINDOW_BEHAVIOR_ICONS = { floating: '⇧', normal: '○', desktop: '⇩' };
-const LIMIT_CAPABILITY_TAG_KEYS = {
-  CLI: 'settings.limits.sources.cli',
-  OAuth: 'settings.limits.sources.oauth',
-  Auto: 'settings.limits.capability.auto',
-  'OAuth/CLI': 'settings.limits.capability.oauthCli',
-  'OAuth/App/CLI': 'settings.limits.capability.oauthAppCli',
-  'CLI RPC': 'settings.limits.capability.cliRpc',
-  'CLI/Web': 'settings.limits.capability.cliWeb',
-  'Manual login': 'settings.limits.capability.manualLogin',
-  Web: 'settings.limits.capability.web',
-  'Web/API': 'settings.limits.capability.webApi',
-  'API/Web': 'settings.limits.capability.apiWeb',
-  'App/CLI must be open': 'settings.limits.capability.appMustBeOpen',
-  RPC: 'settings.limits.capability.rpc',
-  'Local/Zen': 'settings.limits.capability.localZen',
-  'Pay-as-you-go': 'settings.limits.capability.payg',
-  Subscription: 'settings.limits.capability.subscription',
-  'Token Plan': 'settings.limits.capability.tokenPlan',
-  'Coding Plan': 'settings.limits.capability.codingPlan',
-  Relay: 'settings.limits.capability.relay',
-  'API key': 'settings.limits.capability.apiKey',
-  Environment: 'settings.limits.sources.env',
-  Local: 'settings.limits.sources.file',
-  'Desktop app': 'settings.limits.sources.desktop',
-  'AK/SK': 'settings.limits.capability.akSk',
-  'GitHub OAuth': 'settings.limits.capability.githubOAuth',
-  API: 'settings.limits.capability.api',
-  'Add API key': 'settings.limits.status.addApiKey',
-  'Update API key': 'settings.limits.status.updateApiKey',
-  'Add credential': 'settings.limits.status.addCredential',
-  'Update credential': 'settings.limits.status.updateCredential',
-  Live: 'settings.limits.status.live',
-  Linked: 'settings.limits.status.linked',
-  'Sign in': 'settings.limits.status.signIn',
-  'Open app or CLI': 'settings.limits.status.openApp',
-  'No synced data': 'settings.limits.status.noSyncedData',
-  Stale: 'settings.limits.status.stale',
-  Disabled: 'settings.limits.status.disabled',
-  'Sign in again': 'settings.limits.status.signInAgain',
-  'Run grok login': 'settings.limits.status.runGrokLogin',
-  'Run kiro-cli login': 'settings.limits.status.runKiroLogin',
-  'Check arkcli login and plan': 'settings.limits.status.checkArkcliSetup',
-  'Install Muse Code': 'settings.limits.status.installMuseCode',
-  'Run muse login': 'settings.limits.status.runMuseLogin',
-  'Open Cline': 'settings.limits.status.openCline',
-  'Re-login': 'settings.limits.status.relogin',
-  Limited: 'settings.limits.status.limited',
-  'Usage API limited': 'settings.limits.status.usageApiLimited',
-  Unavailable: 'settings.limits.status.unavailable',
-  'Not set up': 'settings.limits.status.notSetUp',
-  Error: 'settings.limits.status.error'
-};
 const deviceAccent = '#73bdf5';
 const deviceStaleColor = '#8c97a7';
 const baseBreakdownOrder = ['tool', 'model'];
@@ -288,9 +171,6 @@ let pluginViewHost = null;
 let pluginContent = null;
 let pluginMainPages = null;
 function pluginPageOptions() { return window.TokenMonitorPluginMainPages?.entries(state.pluginCatalog) || []; }
-let pluginApi = null;
-let pluginSettingsPanel = null;
-let pluginUpdateCount = 0;
 const VIEW_SWITCHER_LONG_PRESS_MS = 420;
 const VIEW_SWITCHER_HOVER_CLOSE_MS = 160;
 const VIEW_ICON_CLASSES = {
@@ -323,12 +203,7 @@ const SERVICE_STATUS_PLACEHOLDERS = [
   { id: 'minimax-intl', label: 'MiniMax (International)', pageUrl: 'https://status.minimax.io' }
 ];
 const SERVICE_PROVIDER_OPTIONS = SERVICE_STATUS_PLACEHOLDERS.map((entry) => ({ id: entry.id, label: entry.label }));
-const TOKEN_MONITOR_REPOSITORY_URL = 'https://github.com/Javis603/token-monitor';
-const TOKEN_MONITOR_ISSUES_URL = `${TOKEN_MONITOR_REPOSITORY_URL}/issues/new/choose`;
-const TOKEN_MONITOR_WEBSITE_URL = 'https://javis-ai.com/token-monitor/';
-const TOKEN_MONITOR_WSL_SQLITE_GUIDE_URL = `${TOKEN_MONITOR_REPOSITORY_URL}/blob/main/docs/wsl-sqlite-setup.md`;
 const serviceStatusProviderPreferencesApi = window.TokenMonitorServiceStatusProviderPreferences;
-const SETTINGS_SECTION_IDS = ['general', 'main', 'window', 'appearance', 'tools', 'limits', 'sync', 'plugins'];
 const REFRESH_BUTTON_FEEDBACK_MS = 700;
 const LIVE_TOKEN_RATE_ACTIVE_MS = 8000;
 const LIVE_TOKEN_RATE_CLEAR_MS = 3 * 60 * 1000;
@@ -358,11 +233,6 @@ state.untrackedWithData = [];
 state.untrackedWithDataProbed = null;
 state.untrackedWithDataPathsKey = '';
 state.untrackedWithDataRequest = 0;
-state.clientRescans = clientRescanStateApi.createClientRescanState({
-  onChange: (clientId) => {
-    if (state.clientHealthExpanded === clientId || (state.clientHealthExpanded === 'qoder' && qoderDisplayApi.isQoder(clientId))) refillOpenClientHealthPanel();
-  }
-});
 state.toolPreferenceRenderSignature = '';
 state.toolPreferenceDetailSignature = '';
 state.toolPreferenceSourceSignature = '';
@@ -406,13 +276,10 @@ state.sessionSort = 'recent';
 state.sessionRowsCache = null;
 let directBreakdownOverride = null;
 state.homeActivitySettingsExpanded = false;
-state.settingsSections = Object.fromEntries(SETTINGS_SECTION_IDS.map((id) => [id, false]));
 const defaultAppearance = { glassOpacity: 85, glassBlur: 0, backgroundImageOpacity: 28, zoomFactor: 1, systemGlass: false, windowsBackdrop: 'acrylic', macBackdrop: 'vibrancy', reduceMotion: 'system', tokenNumberAnimation: 'roll', showLiveDot: true, showToolIcons: true, titleIconOnly: true, showCompactTotalTokens: true, detailTokensUseCompactUnits: true, showLiveTokenRate: true, liveTokenRateScope: 'all', compactTokenUnits: 'western', settingsInTitlebar: false };
-const nativeGlassTintSettings = [['macGlassTint', 'liquid-glass'], ['macClearGlassTint', 'liquid-glass-clear']];
 let nativeMaterialState = glassRenderingApi.normalizeNativeMaterialState();
 let nativeMaterialRevision = 0;
 let appearancePreview = {};
-const appearanceColorPicker = window.TokenMonitorAppearanceColorPicker.create({ document, window, t });
 // Writes still in flight. Main applies the native material before it broadcasts
 // the saved settings, so a material push landing in between must not repaint
 // the appearance controls from the settings that write is replacing.
@@ -421,6 +288,32 @@ let viewSwitcherLongPressTimer = null;
 let viewSwitcherLongPressTriggered = false;
 let viewSwitcherHoverCloseTimer = null;
 let viewSwitcherRenderKey = '';
+function startTokenRateBoost(event) {
+  if (!tokenRateBoost.start(event)) return;
+  try { event.currentTarget?.setPointerCapture?.(event.pointerId); } catch (_) {}
+}
+function suppressTokenRateClickAfterHold(event) {
+  if (!tokenRateBoost.consumeClick()) return;
+  event.stopImmediatePropagation();
+}
+function scrollSessionTools(direction) {
+  els.sessionToolFilterItems.scrollBy({
+    left: direction * els.sessionToolFilterItems.clientWidth * 0.75,
+    behavior: prefersReducedMotion() ? 'instant' : 'smooth'
+  });
+}
+function setSessionSearchOpen(open, { focus = false } = {}) {
+  const next = Boolean(open);
+  if (next !== state.sessionSearchOpen) {
+    state.sessionSearchOpen = next;
+    if (!next) state.sessionSearchQuery = '';
+    state.sessionPage = 0;
+    els.breakdown.scrollTop = 0;
+    state.rowSignature = '';
+    syncSessionSearchChrome();
+  }
+  if (next && focus) els.sessionSearchInput?.focus({ preventScroll: true });
+}
 const els = {
   liveTokenRateCard: document.getElementById('liveTokenRateCard'),
   widgetQuotaZone: document.getElementById('widgetQuotaZone'),
@@ -430,8 +323,57 @@ const els = {
   sessionToolSubtotalShare: document.getElementById('sessionToolSubtotalShare'),
   sessionToolSubtotalTokens: document.getElementById('sessionToolSubtotalTokens'),
   sessionToolSubtotalCost: document.getElementById('sessionToolSubtotalCost'),
-  shell: document.querySelector('.shell'), status: document.getElementById('status'), liveDot: document.getElementById('liveDot'), tokenRateReveal: document.getElementById('tokenRateReveal'), liveTokenRate: document.getElementById('liveTokenRate'), liveTokenRateValue: document.getElementById('liveTokenRateValue'), totalTokens: document.getElementById('totalTokens'), totalTokensCompact: document.getElementById('totalTokensCompact'), cost: document.getElementById('cost'), homePanel: document.getElementById('homePanel'), breakdown: document.getElementById('breakdown'), sessionPagerHost: document.getElementById('sessionPagerHost'), sessionToolFilter: document.getElementById('sessionToolFilter'), sessionToolFilterItems: document.getElementById('sessionToolFilterItems'), sessionToolPrevious: document.getElementById('sessionToolPrevious'), sessionToolNext: document.getElementById('sessionToolNext'), serviceStatusPanel: document.getElementById('serviceStatusPanel'), limitsPanel: document.getElementById('limitsPanel'), trendsPanel: document.getElementById('trendsPanel'), subscriptionTotalPanel: document.getElementById('subscriptionTotalPanel'), subscriptionsPanel: document.getElementById('subscriptionsPanel'), viewSwitcher: document.getElementById('viewSwitcher'), pinButton: document.getElementById('pinButton'), utilityActions: document.getElementById('utilityActions'), settingsButton: document.getElementById('settingsButton'), settingsPanel: document.getElementById('settingsPanel'), languageInput: document.getElementById('languageInput'), currencyInput: document.getElementById('currencyInput'), currencyRateRow: document.getElementById('currencyRateRow'), currencyRateModeAuto: document.getElementById('currencyRateModeAuto'), currencyRateModeManual: document.getElementById('currencyRateModeManual'), currencyRateManualField: document.getElementById('currencyRateManualField'), currencyRateOverrideInput: document.getElementById('currencyRateOverrideInput'), currencyRateStatus: document.getElementById('currencyRateStatus'), hubUrlInput: document.getElementById('hubUrlInput'), secretInput: document.getElementById('secretInput'), deviceIdInput: document.getElementById('deviceIdInput'), limitProviderCheckboxes: document.getElementById('limitProviderCheckboxes'), limitsRefreshInput: document.getElementById('limitsRefreshInput'), showLimitSourceInput: document.getElementById('showLimitSourceInput'), maskLimitAccountEmailsInput: document.getElementById('maskLimitAccountEmailsInput'), showLimitUsedInputs: Array.from(document.querySelectorAll('input[name="showLimitUsed"]')), liveDotInput: document.getElementById('liveDotInput'), toolIconsInput: document.getElementById('toolIconsInput'), floatingBubbleInput: document.getElementById('floatingBubbleInput'), floatingBubbleTriggerInputs: Array.from(document.querySelectorAll('input[name="floatingBubbleTrigger"]')), floatingBubbleTriggerRow: document.getElementById('floatingBubbleTriggerRow'), floatingBubbleContentInput: document.getElementById('floatingBubbleContentInput'), floatingBubbleContentRow: document.getElementById('floatingBubbleContentRow'), floatingBubbleComposer: document.getElementById('floatingBubbleComposer'), floatingBubbleContent: document.getElementById('floatingBubbleContent'), discordRpcInput: document.getElementById('discordRpcInput'), windowBehaviorInput: document.getElementById('windowBehaviorInput'), keepAboveTaskbarInput: document.getElementById('keepAboveTaskbarInput'), keepAboveTaskbarRow: document.getElementById('keepAboveTaskbarRow'), showTrayIconInput: document.getElementById('showTrayIconInput'), showTrayProviderBadgeInput: document.getElementById('showTrayProviderBadgeInput'), hideAppIconInput: document.getElementById('hideAppIconInput'), hideAppIconRow: document.getElementById('hideAppIconRow'), hideAppIconOptions: document.getElementById('hideAppIconOptions'), trayModeInput: document.getElementById('trayModeInput'), trayContentInput: document.getElementById('trayContentInput'), trayComposer: document.getElementById('trayComposer'), windowToggleShortcutValue: document.getElementById('windowToggleShortcutValue'), windowToggleShortcutClearButton: document.getElementById('windowToggleShortcutClearButton'), windowToggleShortcutNote: document.getElementById('windowToggleShortcutNote'), glassInput: document.getElementById('glassInput'), blurInput: document.getElementById('blurInput'), zoomInput: document.getElementById('zoomInput'), resetGlassButton: document.getElementById('resetGlassButton'), resetDepthButton: document.getElementById('resetDepthButton'), resetZoomButton: document.getElementById('resetZoomButton'), saveSettingsButton: document.getElementById('saveSettingsButton'), clientDisplayList: document.getElementById('clientDisplayList'), wslScanInput: document.getElementById('wslScanInput'), wslScanRow: document.getElementById('wslScanRow'), wslPanel: document.getElementById('wslPanel'), openConfigButton: document.getElementById('openConfigButton'), exportAutoInput: document.getElementById('exportAutoInput'), exportAutoDetails: document.getElementById('exportAutoDetails'), exportAutoStatus: document.getElementById('exportAutoStatus'), exportDirLabel: document.getElementById('exportDirLabel'), exportPickDirButton: document.getElementById('exportPickDirButton'), exportIntervalInput: document.getElementById('exportIntervalInput'), exportNowButton: document.getElementById('exportNowButton'), refreshButton: document.getElementById('refreshButton'), minButton: document.getElementById('minButton'), closeButton: document.getElementById('closeButton'), floatingBubbleTab: document.getElementById('floatingBubbleTab'),
-  subscriptionList: document.getElementById('subscriptionList'), subscriptionAddForm: document.getElementById('subscriptionAddForm'), subscriptionAddToggle: document.getElementById('subscriptionAddToggle'), subscriptionAddDetails: document.getElementById('subscriptionAddDetails'), subscriptionEditorHost: document.getElementById('subscriptionEditorHost'), subscriptionNote: document.getElementById('subscriptionNote'), subscriptionOrphanNotice: document.getElementById('subscriptionOrphanNotice'), subscriptionOrphanText: document.getElementById('subscriptionOrphanText'), subscriptionOrphanAdopt: document.getElementById('subscriptionOrphanAdopt'), subscriptionOrphanDiscard: document.getElementById('subscriptionOrphanDiscard'), subscriptionSyncError: document.getElementById('subscriptionSyncError'), subscriptionTotalRow: document.getElementById('subscriptionTotalRow'), subscriptionEndedToggle: document.getElementById('subscriptionEndedToggle'), subscriptionCloseEditor: document.getElementById('subscriptionCloseEditor'), subscriptionSheet: document.getElementById('subscriptionSheet'), subscriptionScopeTabs: document.getElementById('subscriptionScopeTabs')
+  shell: document.querySelector('.shell'),
+  status: document.getElementById('status'),
+  liveDot: document.getElementById('liveDot'),
+  tokenRateReveal: document.getElementById('tokenRateReveal'),
+  liveTokenRate: document.getElementById('liveTokenRate'),
+  liveTokenRateValue: document.getElementById('liveTokenRateValue'),
+  totalTokens: document.getElementById('totalTokens'),
+  totalTokensCompact: document.getElementById('totalTokensCompact'),
+  cost: document.getElementById('cost'),
+  homePanel: document.getElementById('homePanel'),
+  breakdown: document.getElementById('breakdown'),
+  sessionPagerHost: document.getElementById('sessionPagerHost'),
+  sessionToolFilter: document.getElementById('sessionToolFilter'),
+  sessionToolFilterItems: document.getElementById('sessionToolFilterItems'),
+  sessionToolPrevious: document.getElementById('sessionToolPrevious'),
+  sessionToolNext: document.getElementById('sessionToolNext'),
+  serviceStatusPanel: document.getElementById('serviceStatusPanel'),
+  limitsPanel: document.getElementById('limitsPanel'),
+  trendsPanel: document.getElementById('trendsPanel'),
+  subscriptionTotalPanel: document.getElementById('subscriptionTotalPanel'),
+  subscriptionsPanel: document.getElementById('subscriptionsPanel'),
+  viewSwitcher: document.getElementById('viewSwitcher'),
+  pinButton: document.getElementById('pinButton'),
+  utilityActions: document.getElementById('utilityActions'),
+  settingsButton: document.getElementById('settingsButton'),
+  settingsPanel: document.getElementById('settingsPanel'),
+  languageInput: document.getElementById('languageInput'),
+  showLimitUsedInputs: Array.from(document.querySelectorAll('input[name="showLimitUsed"]')),
+  floatingBubbleTriggerInputs: Array.from(document.querySelectorAll('input[name="floatingBubbleTrigger"]')),
+  floatingBubbleContent: document.getElementById('floatingBubbleContent'),
+  discordRpcInput: document.getElementById('discordRpcInput'),
+  refreshButton: document.getElementById('refreshButton'),
+  minButton: document.getElementById('minButton'),
+  closeButton: document.getElementById('closeButton'),
+  floatingBubbleTab: document.getElementById('floatingBubbleTab'),
+  subscriptionList: document.getElementById('subscriptionList'),
+  subscriptionAddForm: document.getElementById('subscriptionAddForm'),
+  subscriptionAddToggle: document.getElementById('subscriptionAddToggle'),
+  subscriptionAddDetails: document.getElementById('subscriptionAddDetails'),
+  subscriptionEditorHost: document.getElementById('subscriptionEditorHost'),
+  subscriptionNote: document.getElementById('subscriptionNote'),
+  subscriptionOrphanNotice: document.getElementById('subscriptionOrphanNotice'),
+  subscriptionOrphanText: document.getElementById('subscriptionOrphanText'),
+  subscriptionOrphanAdopt: document.getElementById('subscriptionOrphanAdopt'),
+  subscriptionOrphanDiscard: document.getElementById('subscriptionOrphanDiscard'),
+  subscriptionSyncError: document.getElementById('subscriptionSyncError'),
+  subscriptionTotalRow: document.getElementById('subscriptionTotalRow'),
+  subscriptionEndedToggle: document.getElementById('subscriptionEndedToggle'),
+  subscriptionCloseEditor: document.getElementById('subscriptionCloseEditor'),
+  subscriptionSheet: document.getElementById('subscriptionSheet'),
+  subscriptionScopeTabs: document.getElementById('subscriptionScopeTabs')
 };
 Object.assign(els, {
   openDashboardButton: document.getElementById('openDashboardButton'),
@@ -441,11 +383,6 @@ Object.assign(els, {
   sessionSearchInput: document.getElementById('sessionSearchInput'),
   sessionSearchClear: document.getElementById('sessionSearchClear'),
   sessionSearchStatus: document.getElementById('sessionSearchStatus'),
-  glassInputNote: document.getElementById('glassInputNote'),
-  blurInputNote: document.getElementById('blurInputNote'),
-  backgroundImageOpacityRow: document.getElementById('backgroundImageOpacityRow'),
-  backgroundImageOpacityInput: document.getElementById('backgroundImageOpacityInput'),
-  resetBackgroundImageOpacityButton: document.getElementById('resetBackgroundImageOpacityButton'),
   fixedPeriodMessage: document.getElementById('fixedPeriodMessage'),
   toolDetailFooter: document.getElementById('toolDetailFooter'),
   toolDetailFooterTokens: document.getElementById('toolDetailFooterTokens'),
@@ -455,7 +392,6 @@ Object.assign(els, {
   projectBreakdownFooterModels: document.getElementById('projectBreakdownFooterModels'),
   monthPeriodMenu: document.getElementById('monthPeriodMenu'),
   monthPeriodTab: document.getElementById('monthPeriodTab'),
-  periodMonthModeInput: document.getElementById('periodMonthModeInput'),
   pricingCatalogWarning: document.getElementById('pricingCatalogWarning')
 });
 Object.assign(els, {
@@ -463,140 +399,19 @@ Object.assign(els, {
   viewBackRow: document.getElementById('viewBackRow'),
   backHomeButton: document.getElementById('backHomeButton'),
   systemGlassInputs: Array.from(document.querySelectorAll('input[name="systemGlassOption"]')),
-  floatingBubbleOptions: document.getElementById('floatingBubbleOptions'),
-  notchFeature: document.getElementById('notchFeature'),
-  notchInput: document.getElementById('notchInput'),
-  notchOptions: document.getElementById('notchOptions'),
-  notchStyleInput: document.getElementById('notchStyleInput'),
   notchShapeInputs: Array.from(document.querySelectorAll('input[name="notchShape"]')),
-  notchSummaryModeInput: document.getElementById('notchSummaryModeInput'),
-  notchSummaryInput: document.getElementById('notchSummaryInput'),
-  notchWarnColorsInput: document.getElementById('notchWarnColorsInput'),
-  notchComposer: document.getElementById('notchComposer'),
-  notchComposerDetails: document.getElementById('notchComposerDetails'),
-  notchItemsComposer: document.getElementById('notchItemsComposer'),
-  notchRunningIndicatorInput: document.getElementById('notchRunningIndicatorInput'),
-  notchRunningIndicatorRow: document.getElementById('notchRunningIndicatorRow'),
-  notchHapticInput: document.getElementById('notchHapticInput'),
   notchHoverActionInputs: Array.from(document.querySelectorAll('input[name="notchHoverAction"]')),
-  notchHoverDelayInput: document.getElementById('notchHoverDelayInput'),
-  notchHoverDelayRow: document.getElementById('notchHoverDelayRow'),
-  notchSwipeGesturesInput: document.getElementById('notchSwipeGesturesInput'),
-  resetNotchHoverDelayButton: document.getElementById('resetNotchHoverDelayButton'),
-  notchProgressiveBlurInput: document.getElementById('notchProgressiveBlurInput'),
-  notchHideSummaryInFullScreenInput: document.getElementById('notchHideSummaryInFullScreenInput'),
   notchSizeInputs: Array.from(document.querySelectorAll('input[name="notchSize"]')),
-  notchCustomScaleInput: document.getElementById('notchCustomScaleInput'),
-  notchCustomScaleRow: document.getElementById('notchCustomScaleRow'),
-  notchMoreOptionsGroup: document.getElementById('notchMoreOptionsGroup'),
-  notchMoreOptionsToggle: document.getElementById('notchMoreOptionsToggle'),
-  notchMoreOptionsDetails: document.getElementById('notchMoreOptionsDetails'),
-  edgeDockComposerRow: document.getElementById('edgeDockComposerRow'),
-  edgeDockFeature: document.getElementById('edgeDockFeature'),
-  edgeDockInput: document.getElementById('edgeDockInput'),
-  edgeDockOptions: document.getElementById('edgeDockOptions'),
-  edgeDockMoreOptionsGroup: document.getElementById('edgeDockMoreOptionsGroup'),
-  edgeDockMoreOptionsToggle: document.getElementById('edgeDockMoreOptionsToggle'),
-  edgeDockMoreOptionsDetails: document.getElementById('edgeDockMoreOptionsDetails'),
   edgeDockSideInputs: Array.from(document.querySelectorAll('input[name="edgeDockSide"]')),
   edgeDockModeInputs: Array.from(document.querySelectorAll('input[name="edgeDockMode"]')),
-  edgeDockTriggerRangeRow: document.getElementById('edgeDockTriggerRangeRow'),
   edgeDockTriggerRangeInputs: Array.from(document.querySelectorAll('input[name="edgeDockTriggerRange"]')),
   edgeDockBubbleSizeInputs: Array.from(document.querySelectorAll('input[name="edgeDockBubbleSize"]')),
-  edgeDockBubbleCustomScaleRow: document.getElementById('edgeDockBubbleCustomScaleRow'),
-  edgeDockBubbleCustomScaleInput: document.getElementById('edgeDockBubbleCustomScaleInput'),
   edgeDockSizeInputs: Array.from(document.querySelectorAll('input[name="edgeDockSize"]')),
-  edgeDockCustomScaleRow: document.getElementById('edgeDockCustomScaleRow'),
-  edgeDockCustomScaleInput: document.getElementById('edgeDockCustomScaleInput'),
-  edgeDockHapticRow: document.getElementById('edgeDockHapticRow'),
-  edgeDockHapticInput: document.getElementById('edgeDockHapticInput'),
-  edgeDockWarnColorsInput: document.getElementById('edgeDockWarnColorsInput'),
-  edgeDockHistoryOpenModeInput: document.getElementById('edgeDockHistoryOpenModeInput'),
-  edgeDockRunningIndicatorInput: document.getElementById('edgeDockRunningIndicatorInput'),
-  edgeDockMacBackdropRow: document.getElementById('edgeDockMacBackdropRow'),
-  edgeDockMacBackdropInput: document.getElementById('edgeDockMacBackdropInput'),
-  edgeDockWindowsBackdropRow: document.getElementById('edgeDockWindowsBackdropRow'),
-  edgeDockWindowsBackdropInput: document.getElementById('edgeDockWindowsBackdropInput'),
-  edgeDockComposer: document.getElementById('edgeDockComposer'),
-  trayIconOptions: document.getElementById('trayIconOptions'),
-  trayOptions: document.getElementById('trayOptions'),
-  hubModeOptions: document.getElementById('hubModeOptions'),
   icloudModeOption: document.querySelector('#hubModeOptions option[value="icloud"]'),
-  icloudFields: document.getElementById('icloudFields'),
-  icloudStatus: document.getElementById('icloudStatus'),
-  icloudRootStatus: document.getElementById('icloudRootStatus'),
-  hubBuildStatus: document.getElementById('hubBuildStatus'),
-  hubClientFields: document.getElementById('hubClientFields'),
-  syncConnectionEditor: document.getElementById('syncConnectionEditor'),
-  hubProfileSelect: document.getElementById('hubProfileSelect'),
-  hubProfilePicker: document.getElementById('hubProfilePicker'),
-  hubProfileRemove: document.getElementById('hubProfileRemove'),
-  hubProfileNameInput: document.getElementById('hubProfileNameInput'),
-  syncConnectionIdentity: document.getElementById('syncConnectionIdentity'),
-  syncConnectionEndpoint: document.getElementById('syncConnectionEndpoint'),
-  syncConnectionEdit: document.getElementById('syncConnectionEdit'),
-  syncConnectionCancel: document.getElementById('syncConnectionCancel'),
-  syncConnectionSaveError: document.getElementById('syncConnectionSaveError'),
-  syncDeviceSettings: document.getElementById('syncDeviceSettings'),
-  deviceIconInput: document.getElementById('deviceIconInput'),
-  deviceIconLocalRow: document.getElementById('deviceIconLocalRow'),
-  syncUploadIntervalRow: document.getElementById('syncUploadIntervalRow'),
-  hubHostFields: document.getElementById('hubHostFields'),
-  hubPortInput: document.getElementById('hubPortInput'),
-  hubSecretInput: document.getElementById('hubSecretInput'),
-  hubSecretCopyButton: document.getElementById('hubSecretCopyButton'),
-  hubSecretRegenButton: document.getElementById('hubSecretRegenButton'),
-  secretPasteButton: document.getElementById('secretPasteButton'),
-  hubStatusRow: document.getElementById('hubStatusRow'),
-  syncDevicePanel: document.getElementById('syncDevicePanel'),
-  syncMap: document.getElementById('syncMap'),
-  syncPanelConnection: document.getElementById('syncPanelConnection'),
-  syncPanelSignal: document.getElementById('syncPanelSignal'),
-  syncPanelState: document.getElementById('syncPanelState'),
-  syncPanelDetail: document.getElementById('syncPanelDetail'),
-  syncPanelUpload: document.getElementById('syncPanelUpload'),
-  syncPanelBuild: document.getElementById('syncPanelBuild'),
-  syncPanelCount: document.getElementById('syncPanelCount'),
-  syncDeviceList: document.getElementById('syncDeviceList'),
-  hubAddressList: document.getElementById('hubAddressList'),
-  syncUploadIntervalInput: document.getElementById('syncUploadIntervalInput'),
-  collectionCadenceInput: document.getElementById('collectionCadenceInput'),
-  trendCollectionInput: document.getElementById('trendCollectionInput'),
-  trendIntervalRow: document.getElementById('trendIntervalRow'),
-  trendIntervalSelect: document.getElementById('trendIntervalSelect'),
-  sessionUsageArchiveInput: document.getElementById('sessionUsageArchiveInput'),
-  sessionUsageArchiveStatus: document.getElementById('sessionUsageArchiveStatus'),
   reduceMotionInputs: Array.from(document.querySelectorAll('input[name="reduceMotionOption"]')),
-  windowsBackdropRow: document.getElementById('windowsBackdropRow'),
-  windowsBackdropInput: document.getElementById('windowsBackdropInput'),
-  windowsBackdropNote: document.getElementById('windowsBackdropNote'),
-  macBackdropRow: document.getElementById('macBackdropRow'),
-  macBackdropInput: document.getElementById('macBackdropInput'),
-  glassOpacityRow: document.getElementById('glassOpacityRow'),
-  macGlassTintRow: document.getElementById('macGlassTintRow'),
-  macGlassTintInput: document.getElementById('macGlassTintInput'),
-  macGlassTintReset: document.getElementById('macGlassTintReset'),
-  macClearGlassTintRow: document.getElementById('macClearGlassTintRow'),
-  macClearGlassTintInput: document.getElementById('macClearGlassTintInput'),
-  macClearGlassTintReset: document.getElementById('macClearGlassTintReset'),
-  clearSessionUsageArchiveButton: document.getElementById('clearSessionUsageArchiveButton'),
   startupGroup: document.getElementById('startupGroup'),
   startAtLoginInput: document.getElementById('startAtLoginInput'),
   startupNote: document.getElementById('startupNote'),
-  advancedSettingsGroup: document.getElementById('advancedSettingsGroup'),
-  advancedSettingsToggle: document.getElementById('advancedSettingsToggle'),
-  advancedSettingsDetails: document.getElementById('advancedSettingsDetails'),
-  tokscaleGroup: document.getElementById('tokscaleGroup'),
-  tokscaleInstalled: document.getElementById('tokscaleInstalled'),
-  tokscaleBundledBuild: document.getElementById('tokscaleBundledBuild'),
-  tokscaleBundledBuildRow: document.getElementById('tokscaleBundledBuildRow'),
-  openTokscaleLinkButton: document.getElementById('openTokscaleLinkButton'),
-  aboutVersion: document.getElementById('aboutVersion'),
-  aboutStarCount: document.getElementById('aboutStarCount'),
-  aboutStarCountValue: document.getElementById('aboutStarCountValue'),
-  openRepositoryButton: document.getElementById('openRepositoryButton'),
-  openWebsiteButton: document.getElementById('openWebsiteButton'),
-  reportIssueButton: document.getElementById('reportIssueButton'),
   appUpdatePill: document.getElementById('appUpdatePill'),
   appUpdatePillAction: document.getElementById('appUpdatePillAction'),
   appUpdatePillProgress: document.getElementById('appUpdatePillProgress'),
@@ -610,10 +425,6 @@ Object.assign(els, {
   automaticAppUpdatesRow: document.getElementById('automaticAppUpdatesRow'),
   automaticAppUpdatesInput: document.getElementById('automaticAppUpdatesInput'),
   automaticAppUpdatesNote: document.getElementById('automaticAppUpdatesNote'),
-  proxyUrlInput: document.getElementById('proxyUrlInput'),
-  noProxyInput: document.getElementById('noProxyInput'),
-  networkProxySource: document.getElementById('networkProxySource'),
-  proxyUrlError: document.getElementById('proxyUrlError'),
   appUpdateLatest: document.getElementById('appUpdateLatest'),
   appUpdateCheckButton: document.getElementById('appUpdateCheckButton'),
   appUpdateViewReleaseButton: document.getElementById('appUpdateViewReleaseButton'),
@@ -623,101 +434,13 @@ Object.assign(els, {
   appUpdateNotesTitle: document.getElementById('appUpdateNotesTitle'),
   appUpdateNotesBody: document.getElementById('appUpdateNotesBody'),
   appUpdateMessage: document.getElementById('appUpdateMessage'),
-  titleIconInput: document.getElementById('titleIconInput'),
-  tokenNumberAnimationInput: document.getElementById('tokenNumberAnimationInput'),
-  showCompactTotalTokensInput: document.getElementById('showCompactTotalTokensInput'),
-  detailTokensUseCompactUnitsInput: document.getElementById('detailTokensUseCompactUnitsInput'),
   showLiveTokenRateInput: document.getElementById('showLiveTokenRateInput'),
-  liveTokenRateScopeRow: document.getElementById('liveTokenRateScopeRow'),
-  liveTokenRateScopeInput: document.getElementById('liveTokenRateScopeInput'),
   compactTokenUnitsRow: document.getElementById('compactTokenUnitsRow'),
   compactTokenUnitsInput: document.getElementById('compactTokenUnitsInput'),
-  swapSettingsRefreshInput: document.getElementById('swapSettingsRefreshInput'),
-  resetClientDisplayOrderButton: document.getElementById('resetClientDisplayOrderButton'),
-  clientDisplaySearchInput: document.getElementById('clientDisplaySearchInput'),
-  limitProviderSearchInput: document.getElementById('limitProviderSearchInput'),
-  resetViewDisplayOrderButton: document.getElementById('resetViewDisplayOrderButton'),
-  viewDisplayList: document.getElementById('viewDisplayList'),
-  hiddenViewGroup: document.getElementById('hiddenViewGroup'),
-  hiddenViewList: document.getElementById('hiddenViewList'),
-  mainViewInspector: document.getElementById('mainViewInspector'),
-  syncSettingsSummary: document.getElementById('syncSettingsSummary'),
-  toolsSettingsSummary: document.getElementById('toolsSettingsSummary'),
-  limitsSettingsSummary: document.getElementById('limitsSettingsSummary'),
-  generalSettingsSummary: document.getElementById('generalSettingsSummary'),
-  mainSettingsSummary: document.getElementById('mainSettingsSummary'),
-  windowSettingsSummary: document.getElementById('windowSettingsSummary'),
-  appearanceSettingsSummary: document.getElementById('appearanceSettingsSummary'),
-  pluginsSettingsSummary: document.getElementById('pluginsSettingsSummary'),
-  backgroundImageStatus: document.getElementById('backgroundImageStatus'),
-  chooseBackgroundImageButton: document.getElementById('chooseBackgroundImageButton'),
-  clearBackgroundImageButton: document.getElementById('clearBackgroundImageButton'),
   subscriptionsSettingsSummary: document.getElementById('subscriptionsSettingsSummary'),
-  themePresetChips: document.getElementById('themePresetChips'),
-  themeColorGrid: document.getElementById('themeColorGrid'),
-  themeCodeInput: document.getElementById('themeCodeInput'),
-  applyThemeCodeButton: document.getElementById('applyThemeCodeButton'),
-  copyThemeCodeButton: document.getElementById('copyThemeCodeButton'),
-  themeCodeStatus: document.getElementById('themeCodeStatus'),
-  appearanceLegacyGroup: document.getElementById('appearanceLegacyGroup'),
-  appearanceLegacyToggle: document.getElementById('appearanceLegacyToggle'),
-  appearanceLegacyDetails: document.getElementById('appearanceLegacyDetails'),
-  themeAdvancedGroup: document.getElementById('themeAdvancedGroup'),
-  themeAdvancedToggle: document.getElementById('themeAdvancedToggle'),
-  themeAdvancedDetails: document.getElementById('themeAdvancedDetails'),
-  textSizeInput: document.getElementById('textSizeInput'),
-  interfaceFontPreset: document.getElementById('interfaceFontPreset'),
-  interfaceFontInput: document.getElementById('interfaceFontInput'),
-  interfaceFontCustomRow: document.getElementById('interfaceFontCustomRow'),
-  interfaceFontPreview: document.getElementById('interfaceFontPreview'),
-  displayFontPreset: document.getElementById('displayFontPreset'),
-  displayFontInput: document.getElementById('displayFontInput'),
-  displayFontCustomRow: document.getElementById('displayFontCustomRow'),
-  displayFontPreview: document.getElementById('displayFontPreview'),
-  resetInterfaceFontButton: document.getElementById('resetInterfaceFontButton'),
-  resetDisplayFontButton: document.getElementById('resetDisplayFontButton'),
-  themeVendorGroup: document.getElementById('themeVendorGroup'),
-  themeVendorToggle: document.getElementById('themeVendorToggle'),
-  themeVendorDetails: document.getElementById('themeVendorDetails'),
-  vendorColorList: document.getElementById('vendorColorList'),
-  resetThemeColorsButton: document.getElementById('resetThemeColorsButton'),
-  resetVendorColorsButton: document.getElementById('resetVendorColorsButton'),
   sessionDetail: document.getElementById('session-detail'),
   sessionDetailHead: document.getElementById('session-detail-head')
 });
-
-const SYNC_MODE_DESCRIPTIONS = {
-  local: 'settings.sync.localOnlyDesc',
-  client: 'settings.sync.connectHubDesc',
-  host: 'settings.sync.hostHubDesc',
-  icloud: 'settings.sync.icloudDesc'
-};
-const SYNC_MODE_ICON_PATHS = {
-  local: ['M5 4h14v12H5z', 'M2 20h20l-3-4H5z'],
-  client: ['M10 13a5 5 0 0 0 7 .5l3-3a5 5 0 0 0-7-7l-2 2', 'M14 11a5 5 0 0 0-7-.5l-3 3a5 5 0 0 0 7 7l2-2'],
-  host: ['M4 3h16v7H4z', 'M4 14h16v7H4z', 'M7 6.5h.01M7 17.5h.01', 'M11 6.5h6M11 17.5h6'],
-  icloud: ['M7 18H6a4 4 0 1 1 .7-7.9A6 6 0 0 1 18 8a5 5 0 0 1 0 10H7']
-};
-const syncModeIcons = Object.fromEntries(Object.entries(SYNC_MODE_ICON_PATHS).map(([mode, paths]) => [mode, (doc) => {
-  const svg = doc.createElementNS('http://www.w3.org/2000/svg', 'svg');
-  for (const [name, value] of Object.entries({ viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': '1.6', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' })) {
-    svg.setAttribute(name, value);
-  }
-  for (const d of paths) {
-    const path = doc.createElementNS('http://www.w3.org/2000/svg', 'path');
-    path.setAttribute('d', d);
-    svg.append(path);
-  }
-  return svg;
-}]));
-const syncModeSelect = window.TokenMonitorSelectControl?.enhance(els.hubModeOptions, {
-  getOptionMeta: option => ({ description: t(SYNC_MODE_DESCRIPTIONS[option.value]), icon: syncModeIcons[option.value] })
-});
-window.addEventListener('unload', () => syncModeSelect?.destroy(), { once: true });
-for (const slot of document.querySelectorAll('[data-sync-icon]')) slot.replaceChildren(syncModeIcons[slot.dataset.syncIcon](document));
-window.addEventListener('unload', () => {
-  for (const select of document.querySelectorAll('.device-icon-select, #deviceIconInput')) deviceIconsApi.destroyDeviceIconSelect(select);
-}, { once: true });
 
 function toggleAccordionRow(row) {
   const isExpanded = row.classList.contains('expanded');
@@ -791,10 +514,6 @@ function currentCalendarLocale() {
   return state.settings?.calendarLocale || i18n.resolveRegionalLocale([...preferredLanguages(), state.settings?.locale]);
 }
 
-function supportsLocalizedCompactTokenUnits(locale) {
-  return compactTokenApi.supportsLocalizedCompactTokenUnits(locale);
-}
-
 function effectiveCompactTokenUnits() {
   return compactTokenApi.effectiveCompactTokenUnits(state.settings?.compactTokenUnits, currentLocale());
 }
@@ -814,8 +533,7 @@ const codexAccountControl = codexAccountControlApi.createCodexAccountControl({
   switchAccount: (accountId) => window.tokenMonitor.codex.switchSystemAccount(accountId),
   requestRender: () => {
     renderLimits();
-    renderCodexAccounts();
-    renderSettingsSummaries();
+
   },
   onSwitchSuccess: (result) => {
     state.settings.codexManagedAccounts = result.accounts || state.settings.codexManagedAccounts || [];
@@ -828,235 +546,13 @@ const codexAccountControl = codexAccountControlApi.createCodexAccountControl({
 
 window.TokenMonitorContentBlur.create({ document, window, root: els.shell });
 
-const diagnosticsPanel = window.TokenMonitorDiagnosticsPanel?.createDiagnosticsPanel({
-  api: window.tokenMonitor,
-  translate: t,
-  getLocale: currentLocale
-});
-
-function translatedLimitCapabilityTag(label) {
-  const key = LIMIT_CAPABILITY_TAG_KEYS[label];
-  return key ? t(key) : label;
-}
-
-function translatedLimitProviderTag(tagInfo) {
-  if (tagInfo?.key) return t(tagInfo.key, tagInfo.values);
-  return translatedLimitCapabilityTag(tagInfo?.label || '');
-}
-
 function applySettingsTranslations() {
   if (els.languageInput) els.languageInput.value = currentLanguage();
   i18n.applyTranslations(document, currentLocale(), state.appInfo?.platform);
-  setThirdPartyAdapterFields();
-  diagnosticsPanel?.render();
-  renderAboutStars();
+
 }
-
-let displaySettings = null;
-
-function applySettingsSectionDom(id, open) {
-  if (id === 'sync' && !open) { syncModeSelect?.close(); syncContentForm?.closeHelp(); }
-  if (id === 'appearance' && !open) appearanceColorPicker.close();
-  if (id === 'window' && !open) { stopWindowShortcutRecording(); displaySettings?.close?.(); }
-  const toggle = document.querySelector(`[data-settings-section="${id}"]`);
-  const details = document.getElementById(`${id}SettingsDetails`);
-  const group = toggle?.closest('.settings-collapsible-group');
-  toggle?.setAttribute('aria-expanded', open ? 'true' : 'false');
-  if (details) accountShellApi.setDisclosureBody(toggle, details, open);
-  group?.classList.toggle('expanded', open);
-}
-
-function setSettingsSectionExpanded(section, expanded) {
-  const id = String(section || '').trim();
-  if (!SETTINGS_SECTION_IDS.includes(id)) return;
-  const next = Boolean(expanded);
-  if (next) {
-    for (const other of SETTINGS_SECTION_IDS) {
-      if (other === id || !state.settingsSections[other]) continue;
-      state.settingsSections[other] = false;
-      applySettingsSectionDom(other, false);
-    }
-  }
-  state.settingsSections[id] = next;
-  applySettingsSectionDom(id, next);
-  if (id === 'sync' && next) void syncContentForm?.refresh();
-  if (id === 'general' && next) void refreshAboutStars();
-  if (id === 'plugins' && next) void pluginSettingsPanel?.refresh().then(renderSettingsSummaries);
-  if (id === 'tools' && next) loadUntrackedClientsWithData();
-}
-
-// Expanding a section auto-collapses the previously open one. When that one
-// sits ABOVE the clicked header, the content above shrinks while scrollTop
-// stays put, so the clicked card visually flies upward. Pin the clicked
-// header to its on-screen position for the duration of the 250ms accordion
-// transition (rAF-corrected each frame; a single pass when motion is off).
-const SETTINGS_SCROLL_ANCHOR_MS = 360;
-const SETTINGS_SCROLL_KEYS = new Set(['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' ', 'Tab']);
-let settingsScrollAnchorFrame = null;
 let settingsScrollInteractionRevision = 0;
 let preservingSettingsPanelScroll = false;
-
-function cancelSettingsScrollAnchor() {
-  if (settingsScrollAnchorFrame === null) return;
-  cancelAnimationFrame(settingsScrollAnchorFrame);
-  settingsScrollAnchorFrame = null;
-}
-
-function cancelSettingsScrollAnchorOnInteraction() {
-  settingsScrollInteractionRevision += 1;
-  cancelSettingsScrollAnchor();
-}
-
-function cancelSettingsScrollAnchorOnKeydown(event) {
-  if (SETTINGS_SCROLL_KEYS.has(event.key)) cancelSettingsScrollAnchorOnInteraction();
-}
-
-function shouldAnchorSettingsScroll(section, expanding) {
-  if (!expanding) return false;
-  const sectionIndex = SETTINGS_SECTION_IDS.indexOf(section);
-  return SETTINGS_SECTION_IDS.slice(0, sectionIndex).some(id => state.settingsSections[id]);
-}
-
-// targetOffset pins the header at that distance from the panel top instead of
-// where it currently sits.
-function anchorSettingsScroll(anchorEl, mutate, targetOffset) {
-  cancelSettingsScrollAnchor();
-  const panel = els.settingsPanel;
-  if (!panel || !anchorEl) { mutate(); return; }
-  const offset = targetOffset ?? anchorEl.getBoundingClientRect().top - panel.getBoundingClientRect().top;
-  mutate();
-  const reducedMotion = prefersReducedMotion();
-  const deadline = performance.now() + SETTINGS_SCROLL_ANCHOR_MS;
-  const pin = () => {
-    settingsScrollAnchorFrame = null;
-    if (!anchorEl.isConnected || panel.classList.contains('hidden')) return;
-    const drift = anchorEl.getBoundingClientRect().top - panel.getBoundingClientRect().top - offset;
-    if (Math.abs(drift) > 0.5) panel.scrollTop += drift;
-    if (!reducedMotion && performance.now() < deadline) {
-      settingsScrollAnchorFrame = requestAnimationFrame(pin);
-    }
-  };
-  settingsScrollAnchorFrame = requestAnimationFrame(pin);
-}
-
-function setupSettingsSections() {
-  for (const toggle of document.querySelectorAll('[data-settings-section]')) {
-    const section = toggle.dataset.settingsSection;
-    toggle.addEventListener('click', () => {
-      const expanding = !state.settingsSections[section];
-      const mutate = () => setSettingsSectionExpanded(section, expanding);
-      if (shouldAnchorSettingsScroll(section, expanding)) anchorSettingsScroll(toggle, mutate);
-      else { cancelSettingsScrollAnchor(); mutate(); }
-    });
-    setSettingsSectionExpanded(section, state.settingsSections[section]);
-  }
-  els.settingsPanel?.addEventListener('pointerdown', cancelSettingsScrollAnchorOnInteraction, { passive: true });
-  els.settingsPanel?.addEventListener('wheel', cancelSettingsScrollAnchorOnInteraction, { passive: true });
-  els.settingsPanel?.addEventListener('keydown', cancelSettingsScrollAnchorOnKeydown);
-}
-
-function refreshIntervalLabel(value) {
-  const ms = Number(value) || 300000;
-  const minutes = Math.max(1, Math.round(ms / 60000));
-  return t('settings.summary.minutes', { minutes });
-}
-
-// Adaptive is a scheduling policy rather than a duration, so the summary names
-// it instead of printing the fixed interval the user would return to.
-function limitsRefreshSummaryLabel(settings) {
-  return settings.limitsRefreshMode === 'adaptive'
-    ? t('settings.limits.refreshAdaptive')
-    : refreshIntervalLabel(settings.limitsRefreshMs);
-}
-
-function viewsSummary() {
-  const visible = viewDisplayPreferencesApi.visibleViewCount({
-    views: VIEW_DISPLAY_OPTIONS,
-    hiddenValue: state.settings?.hiddenViews,
-    disabledIds: disabledViewIds()
-  });
-  return t('settings.summary.views', { visible, total: VIEW_DISPLAY_OPTIONS.length });
-}
-
-function settingsSectionSummary(section) {
-  if (!state.settings) return '';
-  if (section === 'plugins') {
-    const plugins = state.pluginCatalog?.plugins || [];
-    const summary = state.settings.pluginsEnabled === false ? t('settings.summary.off') : plugins.length
-      ? t('settings.summary.plugins', { active: plugins.filter((plugin) => plugin.status === 'active').length, total: plugins.length }) : '';
-    return [summary, pluginUpdateCount ? t('plugins.catalog.updatesAvailable', { count: pluginUpdateCount }) : ''].filter(Boolean).join(' · ');
-  }
-  if (section === 'sync') {
-    const modeKeys = { host: 'settings.sync.hostHub', client: 'settings.sync.connectHub', icloud: 'settings.sync.icloud' };
-    const label = t(modeKeys[state.settings.hubMode] || 'settings.sync.localOnly');
-    const devices = SHARED_SYNC_MODES.has(state.settings.hubMode) && state.mode === 'sync' ? state.stats?.devices : null;
-    if (!Array.isArray(devices) || devices.length === 0) return label;
-    const online = devices.filter((device) => device?.stale !== true).length;
-    return `${label} · ${t('settings.sync.panel.onlineCount', { online, total: devices.length })}`;
-  }
-  if (section === 'tools') {
-    const counts = clientHealthPresentationApi.clientHealthCountsForTracked(
-      localClientHealth(),
-      enabledClientSet()
-    );
-    if (counts) return t('settings.summary.toolsHealth', counts);
-    return t('settings.summary.tools', {
-      tracked: enabledClientSet().size,
-      visible: KNOWN_CLIENTS.length - hiddenClientSet().size,
-      pinned: pinnedClientSet().size
-    });
-  }
-  if (section === 'limits') {
-    return t('settings.summary.limits', {
-      enabled: enabledLimitProviderSet().size,
-      refresh: limitsRefreshSummaryLabel(state.settings)
-    });
-  }
-  if (section === 'subscriptions') {
-    const list = subscriptionList();
-    if (list.length === 0) return t('settings.subscriptions.summaryEmpty');
-    // The monthly total in the collapsed summary is the whole reason this is a
-    // top-level section rather than a subgroup: the number people want is
-    // visible without opening anything.
-    //
-    // Counted over the same set the total sums, so the two halves never
-    // disagree — a lapsed plan costs nothing this month and is not one of them.
-    const active = subscriptionApi.activeSubscriptions(list);
-    return t('settings.subscriptions.summary', {
-      count: active.length,
-      total: formatCost(subscriptionApi.monthlyTotalUsd(active, currencyApi))
-    });
-  }
-  if (section === 'main') {
-    return viewsSummary();
-  }
-  if (section === 'window') {
-    const behavior = WINDOW_BEHAVIOR_VALUES.includes(state.settings.windowBehavior) ? state.settings.windowBehavior : 'floating';
-    return t(`settings.windowBehavior.${behavior}`);
-  }
-  if (section === 'appearance') {
-    return appearanceSummary();
-  }
-  if (section === 'general') {
-    const active = [
-      state.appInfo?.loginItemSupported && state.settings.startAtLogin ? t('settings.startup.startAtLogin') : '',
-      String(state.settings.proxyUrl || '').trim() ? t('settings.summary.proxy') : ''
-    ].filter(Boolean);
-    if (active.length) return active.join(' · ');
-    return state.appInfo?.version ? `v${state.appInfo.version}` : '';
-  }
-  return '';
-}
-
-function renderSettingsSummaries() {
-  if (!isSettingsSurfaceVisible()) return;
-  for (const section of SETTINGS_SECTION_IDS) {
-    const el = els[`${section}SettingsSummary`];
-    if (!el) continue;
-    const summary = settingsSectionSummary(section);
-    if (el.textContent !== summary) el.textContent = summary;
-  }
-}
 
 function formatNumber(value) { return Math.round(Number(value || 0)).toLocaleString('en-US'); }
 function formatCompact(value, unitSystem, locale) {
@@ -1222,7 +718,6 @@ function scheduleDisplayLiveTokenRateExpiry() {
     displayLiveTokenRateExpiryTimer = null;
     void maybeUpdateBarsIcon({ refreshComposers: false });
     renderFloatingBubbleContent();
-    if (isSettingsSurfaceVisible()) refreshTrayComposers();
     scheduleDisplayLiveTokenRateExpiry();
   }, Math.max(0, Math.min(...expiries) - Date.now()) + 10);
 }
@@ -1439,19 +934,11 @@ function renderTokenRate() {
   renderTitleTokenRate();
   renderLiveTokenRate();
 }
-function startTokenRateBoost(event) {
-  if (!tokenRateBoost.start(event)) return;
-  try { event.currentTarget?.setPointerCapture?.(event.pointerId); } catch (_) {}
-}
 function releaseTokenRateBoost(event) {
   tokenRateBoost.release(event);
 }
 function cancelTokenRateBoost(event, options) {
   tokenRateBoost.cancel(event, options);
-}
-function suppressTokenRateClickAfterHold(event) {
-  if (!tokenRateBoost.consumeClick()) return;
-  event.stopImmediatePropagation();
 }
 // The title mark is the only pixel of the reveal that can take a click: a drag region does
 // not deliver mouse events, so this control and its hover target are the same no-drag island.
@@ -1553,41 +1040,6 @@ function renderPricingCatalogWarning() {
   el.textContent = incomplete ? t('usage.pricingCatalogIncomplete') : '';
   el.classList.toggle('hidden', !incomplete);
 }
-function formatRate(value) {
-  const num = Number(value);
-  if (!Number.isFinite(num)) return '';
-  return String(Number(num.toFixed(num >= 1 ? 2 : 4)));   // trim noise: 31.6749… -> 31.67
-}
-function currencyRateMode(code) {
-  const override = Number(state.settings?.currencyRates?.[code]);
-  return Number.isFinite(override) && override > 0 ? 'manual' : 'auto';
-}
-function syncCurrencyRateControls() {
-  const code = currentCurrency();
-  if (!els.currencyRateRow) return;
-  if (code === 'USD') { els.currencyRateRow.classList.add('hidden'); return; }
-  els.currencyRateRow.classList.remove('hidden');
-  const mode = currencyRateMode(code);
-  if (els.currencyRateModeAuto) els.currencyRateModeAuto.checked = mode === 'auto';
-  if (els.currencyRateModeManual) els.currencyRateModeManual.checked = mode === 'manual';
-  const eff = Number(state.settings?.currencyRatesEffective?.[code]);
-  if (mode === 'manual') {
-    els.currencyRateManualField?.classList.remove('hidden');
-    if (els.currencyRateStatus) els.currencyRateStatus.textContent = '';
-    // Don't clobber the field while the user is typing in it.
-    if (els.currencyRateOverrideInput && document.activeElement !== els.currencyRateOverrideInput) {
-      els.currencyRateOverrideInput.value = formatRate(eff);
-    }
-  } else {
-    els.currencyRateManualField?.classList.add('hidden');
-    if (els.currencyRateStatus) {
-      const info = state.settings?.currencyRateInfo;
-      if (!Number.isFinite(eff)) els.currencyRateStatus.textContent = '';
-      else if (info?.source) els.currencyRateStatus.textContent = t('settings.currency.rateLive', { rate: formatRate(eff), date: (info.date || '').slice(5) });
-      else els.currencyRateStatus.textContent = t('settings.currency.rateDefault', { rate: formatRate(eff) });
-    }
-  }
-}
 function formatTime(value) { const date = value ? new Date(value) : new Date(); return Number.isNaN(date.getTime()) ? '--:--:--' : date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }); }
 function formatPercent(value) { return Number.isFinite(Number(value)) ? `${Math.round(Number(value))}%` : '--'; }
 // The quota-boundary wording lives beside the reset arithmetic it reads, so the
@@ -1601,9 +1053,6 @@ function formatActiveDuration(ms) {
   if (hours > 0) return `${hours}h ${minutes}m`;
   if (minutes > 0) return `${minutes}m`;
   return '0m';
-}
-function versionText(value) {
-  return value ? `v${value}` : 'unknown';
 }
 // The release-note card under the footer update button. It opens on hover the
 // way a tooltip does, because the button's own press is the update action.
@@ -1840,335 +1289,6 @@ function scheduleAppUpdatePopoverClose() {
     hideAppUpdatePopover();
   }, APP_UPDATE_CARD_CLOSE_DELAY_MS);
 }
-function renderAppUpdateNotes(s) {
-  if (!els.appUpdateNotesBody || !els.appUpdateNotes) return;
-  const version = s?.latest?.version || '';
-  const contentKey = appUpdateNotesContentKey(s);
-  if (els.appUpdateNotesBody.dataset.contentKey !== contentKey) {
-    const { entries, nodes } = version ? buildAppUpdateReleaseHistoryNodes(s) : { entries: [], nodes: [] };
-    const visible = Boolean(version && nodes.length > 0);
-    els.appUpdateNotes.classList.toggle('hidden', !visible);
-    if (!visible) {
-      setSettingsAccordionExpanded(els.appUpdateNotes, els.appUpdateNotesToggle, els.appUpdateNotesDetails, false);
-      els.appUpdateNotesTitle.textContent = '';
-      els.appUpdateNotesBody.replaceChildren();
-      delete els.appUpdateNotesBody.dataset.contentKey;
-      return;
-    }
-
-    els.appUpdateNotesTitle.textContent = entries.length > 1
-      ? t('settings.appUpdate.changesSince', { version: s.currentVersion })
-      : t('settings.appUpdate.whatsNew', { version });
-    els.appUpdateNotesBody.replaceChildren(...nodes);
-    els.appUpdateNotesBody.dataset.contentKey = contentKey;
-  }
-  if (s.hasUpdate && state.appUpdateNotesPresentedVersion !== version) {
-    // The disclosure may have just changed from display:none. Commit its
-    // collapsed grid once so the first automatic reveal can transition too.
-    els.appUpdateNotesDetails.getBoundingClientRect();
-    setSettingsAccordionExpanded(els.appUpdateNotes, els.appUpdateNotesToggle, els.appUpdateNotesDetails, true);
-    state.appUpdateNotesPresentedVersion = version;
-  }
-}
-function renderSettingsAppUpdateRow() {
-  if (!els.appUpdateInstalled) return;
-  const s = state.appUpdate;
-  if (!s) {
-    els.appUpdateInstalled.textContent = '—';
-    els.appUpdateLatest.textContent = t('settings.common.notChecked');
-    els.appUpdateLatest.classList.remove('is-available');
-    els.appUpdateCheckedAt.textContent = '';
-    els.appUpdateCheckButton.disabled = false;
-    els.appUpdateCheckButton.textContent = t('settings.appUpdate.check');
-    els.appUpdateViewReleaseButton.classList.add('hidden');
-    els.appUpdateMessage.textContent = '';
-    els.appUpdateMessage.classList.remove('error');
-    renderAppUpdateNotes(null);
-    return;
-  }
-  els.appUpdateInstalled.textContent = `v${s.currentVersion}`;
-  const presentation = appUpdatePresentationApi.appUpdateStatusPresentation(s);
-  const displayVersion = presentation.displayVersion;
-  const available = Boolean(displayVersion && (s.hasUpdate || s.downloaded));
-  els.appUpdateLatest.classList.toggle('is-available', available);
-  els.appUpdateCheckedAt.textContent = s.lastCheckedAt && !s.lastError
-    ? t('settings.appUpdate.lastChecked', { age: compactAge(s.lastCheckedAt) })
-    : '';
-  if (displayVersion) {
-    const status = presentation.latestStatusKey ? t(presentation.latestStatusKey) : '';
-    // Beside the installed version, "up to date" needs no second version number.
-    els.appUpdateLatest.textContent = presentation.latestStatusKey === 'settings.appUpdate.upToDateShort'
-      ? status
-      : status
-        ? t('settings.appUpdate.latestWithStatus', { version: displayVersion, status })
-        : available
-          ? t('settings.appUpdate.availableShort', { version: displayVersion })
-          : `${t('settings.appUpdate.latest')} v${displayVersion}`;
-    const actionMode = appUpdatePresentationApi.appUpdateActionMode(s);
-    els.appUpdateViewReleaseButton.classList.toggle('app-update-primary', actionMode === 'download' || actionMode === 'install');
-    els.appUpdateViewReleaseButton.classList.toggle('hidden', !actionMode);
-    els.appUpdateViewReleaseButton.disabled = Boolean(s.installBusy);
-    els.appUpdateViewReleaseButton.textContent = actionMode === 'install'
-      ? t('settings.appUpdate.restart')
-      : actionMode === 'download'
-        ? t('settings.appUpdate.download')
-        : t('settings.appUpdate.viewRelease');
-  } else {
-    els.appUpdateLatest.textContent = s.lastError
-      ? t('settings.appUpdate.unavailable')
-      : s.lastCheckedAt
-        ? t('settings.appUpdate.upToDate')
-        : t('settings.common.notChecked');
-    els.appUpdateViewReleaseButton.classList.add('hidden');
-  }
-  // installRetryBlocked as well as busy: the main process stops running checks once
-  // an attempt is spent, so without this the button would sit live and do nothing.
-  // It is not folded into installBusy, which would disable View release along with
-  // it and take away the one path a spent attempt leaves working.
-  els.appUpdateCheckButton.disabled = Boolean(s.checking || s.installBusy || s.installRetryBlocked);
-  els.appUpdateCheckButton.textContent = s.checking ? t('settings.appUpdate.checking') : t('settings.appUpdate.check');
-  renderAppUpdateNotes(s);
-  if (s.installPhase === 'downloading') {
-    const percent = Number.isFinite(s.installProgress) ? Math.round(s.installProgress) : 0;
-    els.appUpdateMessage.textContent = t('settings.appUpdate.downloading', { percent });
-    els.appUpdateMessage.classList.remove('error');
-  } else if (s.installStarting) {
-    els.appUpdateMessage.textContent = t('settings.appUpdate.installStarting');
-    els.appUpdateMessage.classList.remove('error');
-  } else if (s.downloaded) {
-    els.appUpdateMessage.textContent = t('settings.appUpdate.ready');
-    els.appUpdateMessage.classList.remove('error');
-  } else if (s.installError) {
-    els.appUpdateMessage.textContent = t(appUpdatePresentationApi.appUpdateInstallErrorMessageKey(s.installErrorKind));
-    els.appUpdateMessage.classList.add('error');
-  } else if (s.lastError) {
-    const error = t(presentation.errorKey);
-    const age = compactAge(presentation.lastSuccessfulCheckAt);
-    els.appUpdateMessage.textContent = age
-      ? t('settings.appUpdate.errorWithLastSuccess', { error, age })
-      : error;
-    els.appUpdateMessage.classList.add('error');
-  } else {
-    els.appUpdateMessage.textContent = '';
-    els.appUpdateMessage.classList.remove('error');
-  }
-}
-
-// Per-field edit state. `dirty` keeps a settings push from overwriting text
-// that has not been stored (an edit in progress or a refused value), and the
-// revision lets a save that finishes after a newer edit leave that edit alone.
-const networkProxyDrafts = {
-  proxyUrl: { revision: 0, dirty: false },
-  noProxy: { revision: 0, dirty: false }
-};
-// The last refused save, kept until that field is edited again so the next
-// settings push does not wipe the reason off screen.
-let networkProxyError = null;
-const PROXY_SETTING_ERROR_CODES = ['proxy_invalid_url', 'proxy_unsupported_scheme', 'proxy_credentials_unsupported', 'proxy_bypass_unsupported', 'proxy_bypass_too_long'];
-
-function networkProxyInput(field) {
-  return field === 'proxyUrl' ? els.proxyUrlInput : els.noProxyInput;
-}
-
-function syncNetworkProxyControls() {
-  if (!els.proxyUrlInput) return;
-  for (const field of Object.keys(networkProxyDrafts)) {
-    const input = networkProxyInput(field);
-    if (input && document.activeElement !== input && !networkProxyDrafts[field].dirty) {
-      input.value = state.settings?.[field] || '';
-    }
-  }
-  if (els.networkProxySource) {
-    const source = state.settings?.networkProxySource || 'system';
-    els.networkProxySource.textContent = t(`settings.proxy.source.${source}`);
-  }
-  if (els.proxyUrlError) {
-    els.proxyUrlError.hidden = !networkProxyError;
-    els.proxyUrlError.textContent = networkProxyError ? t(`settings.proxy.error.${networkProxyError.code}`) : '';
-  }
-}
-
-function markNetworkProxyDraft(field) {
-  networkProxyDrafts[field].revision += 1;
-  networkProxyDrafts[field].dirty = true;
-  if (networkProxyError?.field !== field) return;
-  networkProxyError = null;
-  syncNetworkProxyControls();
-}
-
-async function saveNetworkProxySetting(field) {
-  const draft = networkProxyDrafts[field];
-  const revision = draft.revision;
-  let code = '';
-  try {
-    await saveSettings({ [field]: networkProxyInput(field).value });
-  } catch (error) {
-    const message = String(error?.message || '');
-    code = PROXY_SETTING_ERROR_CODES.find((candidate) => message.includes(candidate)) || 'save_failed';
-  }
-  // A newer edit owns the field now; this outcome no longer describes it.
-  if (draft.revision !== revision) return;
-  // A refused value stays dirty, so it is left in place to be corrected.
-  draft.dirty = Boolean(code);
-  networkProxyError = code ? { field, code } : (networkProxyError?.field === field ? null : networkProxyError);
-  preserveSettingsPanelScroll(syncNetworkProxyControls);
-}
-
-function renderAutomaticAppUpdateControl() {
-  if (!els.automaticAppUpdatesInput) return;
-  const control = appUpdatePresentationApi.automaticAppUpdateControlState({
-    preferenceEnabled: state.settings?.automaticAppUpdates,
-    updateState: state.appUpdate
-  });
-  els.automaticAppUpdatesInput.checked = control.checked;
-  els.automaticAppUpdatesInput.disabled = control.disabled;
-  els.automaticAppUpdatesRow?.classList.toggle('is-disabled', control.unavailable);
-  if (els.automaticAppUpdatesNote) {
-    els.automaticAppUpdatesNote.textContent = t(control.descriptionKey);
-  }
-}
-
-// The About card's GitHub button shows the repository's star count beside its
-// label. Main caches the number, so this asks each time General opens and keeps
-// the button label-only until a count arrives. The first time the button is
-// actually on screen after launch, it breathes and the count rolls up, once.
-let aboutStarsRequest = null;
-let aboutStarsIntroPlayed = false;
-let aboutStarsIntroObserver = null;
-function formatAboutStars(stars) {
-  const locale = currentLocale();
-  return stars < 10_000
-    ? new Intl.NumberFormat(locale).format(stars)
-    : new Intl.NumberFormat(locale, { notation: 'compact', maximumFractionDigits: 1 }).format(stars);
-}
-function renderAboutStarOdometer(text) {
-  const reel = document.createElement('span');
-  reel.className = 'about-star-odometer';
-  reel.setAttribute('aria-hidden', 'true');
-  const columns = [];
-  for (const char of text) {
-    if (!/\d/.test(char)) {
-      reel.append(char);
-      continue;
-    }
-    const column = document.createElement('span');
-    column.className = 'about-star-odometer-digit';
-    for (let digit = 0; digit <= 9; digit += 1) {
-      const cell = document.createElement('span');
-      cell.textContent = String(digit);
-      column.append(cell);
-    }
-    reel.append(column);
-    columns.push([column, Number(char)]);
-  }
-  const label = document.createElement('span');
-  label.className = 'about-star-odometer-text';
-  label.textContent = text;
-  els.aboutStarCountValue.replaceChildren(reel, label);
-  // The columns rest at fractional offsets (n × 1.2em), and text under such a
-  // transform rounds to a different device pixel per digit, so once the last
-  // column stops the reel is swapped for the plain number.
-  const last = columns.at(-1)?.[0];
-  const settle = (event) => {
-    if (event.target !== last || event.propertyName !== 'transform') return;
-    last.removeEventListener('transitionend', settle);
-    last.removeEventListener('transitioncancel', settle);
-    if (els.aboutStarCountValue.contains(reel)) els.aboutStarCountValue.textContent = text;
-  };
-  last?.addEventListener('transitionend', settle);
-  last?.addEventListener('transitioncancel', settle);
-  // Two frames, so every column is laid out at 0 before it slides.
-  requestAnimationFrame(() => requestAnimationFrame(() => {
-    columns.forEach(([column, digit], index) => {
-      column.style.transitionDelay = `${index * 90}ms`;
-      column.style.transform = `translateY(calc(${-digit} * 1.2em))`;
-    });
-  }));
-}
-function renderAboutStars({ roll = false } = {}) {
-  const stars = state.repositoryStars;
-  const known = Number.isSafeInteger(stars) && stars >= 0;
-  els.aboutStarCount.hidden = !known;
-  const text = known ? formatAboutStars(stars) : '';
-  if (!roll && els.aboutStarCountValue.dataset.value === text) return;
-  els.aboutStarCountValue.dataset.value = text;
-  if (roll && known) renderAboutStarOdometer(text);
-  else els.aboutStarCountValue.textContent = text;
-}
-function playAboutStarsIntro() {
-  aboutStarsIntroPlayed = true;
-  if (prefersReducedMotion()) return;
-  const button = els.openRepositoryButton;
-  const settle = (event) => {
-    if (event.target !== button || event.animationName !== 'about-star-breathe') return;
-    button.classList.remove('is-arriving');
-    button.removeEventListener('animationend', settle);
-  };
-  button.addEventListener('animationend', settle);
-  button.classList.add('is-arriving');
-  renderAboutStars({ roll: true });
-}
-// The About card sits below the fold when General opens, so the intro waits
-// until the button scrolls into view rather than playing unseen.
-function scheduleAboutStarsIntro() {
-  if (aboutStarsIntroPlayed || aboutStarsIntroObserver || typeof IntersectionObserver !== 'function') return;
-  aboutStarsIntroObserver = new IntersectionObserver((entries) => {
-    // isIntersecting is also true for a partly clipped button on the first report.
-    if (!entries.some((entry) => entry.isIntersecting && entry.intersectionRatio >= 1)) return;
-    aboutStarsIntroObserver.disconnect();
-    aboutStarsIntroObserver = null;
-    playAboutStarsIntro();
-  }, { threshold: 1 });
-  aboutStarsIntroObserver.observe(els.openRepositoryButton);
-}
-function refreshAboutStars() {
-  aboutStarsRequest ||= Promise.resolve(window.tokenMonitor.getRepositoryStars?.())
-    .then((stars) => {
-      if (Number.isSafeInteger(stars)) state.repositoryStars = stars;
-    }, () => {})
-    .finally(() => {
-      aboutStarsRequest = null;
-      renderAboutStars();
-      // Only a real count is worth an intro; a failed lookup leaves it for a retry.
-      if (Number.isSafeInteger(state.repositoryStars)) scheduleAboutStarsIntro();
-    });
-  return aboutStarsRequest;
-}
-// Feedback for the click that opens the repository: the star pops and, with
-// motion allowed, throws a ring of sparks.
-function celebrateAboutStar() {
-  const button = els.openRepositoryButton;
-  button.classList.remove('is-popping');
-  void button.offsetWidth;
-  button.classList.add('is-popping');
-  setTimeout(() => button.classList.remove('is-popping'), 600);
-  if (prefersReducedMotion() || els.aboutStarCount.hidden) return;
-  const icon = els.aboutStarCount.querySelector('.about-settings-star-icon').getBoundingClientRect();
-  const box = button.getBoundingClientRect();
-  for (let index = 0; index < 8; index += 1) {
-    const spark = document.createElement('span');
-    const angle = (Math.PI * 2 * index) / 8;
-    const distance = 14 + (index % 3) * 3;
-    spark.className = 'about-settings-star-spark';
-    spark.style.left = `${icon.left - box.left + icon.width / 2 - 2}px`;
-    spark.style.top = `${icon.top - box.top + icon.height / 2 - 2}px`;
-    spark.style.setProperty('--spark-x', `${Math.cos(angle) * distance}px`);
-    spark.style.setProperty('--spark-y', `${Math.sin(angle) * distance}px`);
-    spark.addEventListener('animationend', () => spark.remove(), { once: true });
-    button.append(spark);
-  }
-}
-function compactAge(value) {
-  const date = value ? new Date(value) : null;
-  if (!date || Number.isNaN(date.getTime())) return '';
-  const diffMs = Math.max(0, Date.now() - date.getTime());
-  if (diffMs < 45_000) return t('settings.age.justNow');
-  const minutes = Math.round(diffMs / 60000);
-  if (minutes < 60) return t('settings.age.minutesAgo', { minutes });
-  const hours = Math.round(minutes / 60);
-  if (hours < 24) return t('settings.age.hoursAgo', { hours });
-  return t('settings.age.daysAgo', { days: Math.round(hours / 24) });
-}
 function colorWithAlpha(hex, alpha) {
   const raw = String(hex || '').replace('#', '');
   if (!/^[0-9a-f]{6}$/i.test(raw)) return `rgba(183, 234, 212, ${alpha})`;
@@ -2176,33 +1296,6 @@ function colorWithAlpha(hex, alpha) {
   const g = parseInt(raw.slice(2, 4), 16);
   const b = parseInt(raw.slice(4, 6), 16);
   return `rgba(${r}, ${g}, ${b}, ${alpha})`;
-}
-
-function renderTokscaleStatus() {
-  if (!els.tokscaleGroup) return;
-  const status = state.tokscaleStatus;
-  if (status?.supported === false) {
-    els.tokscaleGroup.classList.add('hidden');
-    return;
-  }
-  els.tokscaleGroup.classList.remove('hidden');
-  const current = status?.current;
-  els.tokscaleInstalled.textContent = current?.version
-    ? versionText(current.version)
-    : t(status ? 'settings.tokscale.versionUnknown' : 'settings.common.checking');
-  const build = status?.bundledBuild;
-  els.tokscaleBundledBuildRow.classList.toggle('hidden', !build);
-  els.tokscaleBundledBuild.textContent = build ? `fork ${build.commit.slice(0, 8)}` : '';
-}
-
-async function refreshTokscaleStatus() {
-  if (!window.tokenMonitor.getTokscaleStatus) return;
-  try {
-    state.tokscaleStatus = await window.tokenMonitor.getTokscaleStatus();
-  } catch (_) {
-    state.tokscaleStatus = {};
-  }
-  renderTokscaleStatus();
 }
 function easeOutQuart(t) { return 1 - Math.pow(1 - t, 4); }
 
@@ -2647,10 +1740,7 @@ function rowTemplate(rowData) {
   bindHoverMarquee(row.querySelector('.row-detail'));
   return row;
 }
-
-const DEVICE_DELETE_CONFIRMATION_MS = 3000;
 const armedDeviceDeleteButtons = new Set();
-const devicesBeingDeleted = new Set();
 const deviceDeleteConfirmationTimers = new WeakMap();
 
 function clearDeviceDeleteConfirmationTimer(remove) {
@@ -2665,15 +1755,6 @@ function resetDeviceDeleteConfirmation(remove, defaultText = remove.dataset.idle
   armedDeviceDeleteButtons.delete(remove);
   remove.dataset.confirm = '';
   remove.querySelector('.device-delete-label').textContent = defaultText;
-}
-
-function armDeviceDeleteConfirmation(remove) {
-  clearDeviceDeleteConfirmationTimer(remove);
-  armedDeviceDeleteButtons.add(remove);
-  remove.dataset.confirm = 'true';
-  remove.querySelector('.device-delete-label').textContent = remove.dataset.confirmText;
-  const timer = setTimeout(() => resetDeviceDeleteConfirmation(remove), DEVICE_DELETE_CONFIRMATION_MS);
-  deviceDeleteConfirmationTimers.set(remove, timer);
 }
 
 document.addEventListener('pointerdown', (event) => {
@@ -2692,51 +1773,6 @@ const overflowText = window.TokenMonitorOverflowText.create({
 
 function bindHoverMarquee(element) { overflowText.bind(element); }
 function setHoverMarqueeText(element, value) { overflowText.setText(element, value); }
-
-bindHoverMarquee(els.syncConnectionEndpoint);
-
-// Two clicks to remove from sync settings: the first arms the button, the
-// second deletes. The usage view has no device-management actions.
-function createDeviceRemoveButton(deviceId, deleteText, deleteConfirmText) {
-  const remove = document.createElement('button');
-  remove.type = 'button';
-  remove.className = 'device-delete-button';
-  remove.dataset.deviceId = deviceId;
-  remove.dataset.idleText = deleteText;
-  remove.dataset.confirmText = deleteConfirmText;
-  remove.disabled = devicesBeingDeleted.has(deviceId);
-  const label = document.createElement('span');
-  label.className = 'device-delete-label';
-  label.textContent = deleteText;
-  remove.append(label);
-  const resetConfirmation = () => resetDeviceDeleteConfirmation(remove);
-  remove.addEventListener('blur', resetConfirmation);
-  remove.addEventListener('click', async () => {
-    if (devicesBeingDeleted.has(deviceId)) return;
-    if (remove.dataset.confirm !== 'true') {
-      armDeviceDeleteConfirmation(remove);
-      return;
-    }
-    remove.disabled = true;
-    devicesBeingDeleted.add(deviceId);
-    try {
-      await window.tokenMonitor.deleteDevice(deviceId);
-      resetConfirmation();
-      await refreshStats();
-    } catch (_) {
-      resetConfirmation();
-    } finally {
-      devicesBeingDeleted.delete(deviceId);
-      // Stats may have replaced the original button while IPC was pending.
-      for (const current of [remove, ...document.querySelectorAll('.device-delete-button')]) {
-        if (current.dataset.deviceId !== deviceId) continue;
-        current.disabled = false;
-        resetDeviceDeleteConfirmation(current);
-      }
-    }
-  });
-  return remove;
-}
 
 function renderDeviceAccordion(accordionInner, deviceDetail) {
   const signature = JSON.stringify([
@@ -3024,7 +2060,7 @@ function updateRow(row, { name, subtitle, subtitleIdentity, subagentCountLabel, 
   // boundary rather than only the recency window.
   row.className = `row${kind ? ` ${kind}-row` : ''}${stale ? ' stale' : ''}${local ? ' local' : ''}${running ? ' running' : ''}`;
   row.setAttribute('aria-description', local ? 'This device' : '');
-  
+
   if (cacheReadTokens !== undefined || outputTokens !== undefined || unclassifiedTokens !== undefined) {
     row.dataset.cacheRead = cacheReadTokens || 0;
     row.dataset.outputTokens = outputTokens || 0;
@@ -3335,13 +2371,6 @@ function updateSessionToolScrollButtons() {
   els.sessionToolNext.disabled = !overflow || strip.scrollLeft + strip.clientWidth >= strip.scrollWidth - 1;
 }
 
-function scrollSessionTools(direction) {
-  els.sessionToolFilterItems.scrollBy({
-    left: direction * els.sessionToolFilterItems.clientWidth * 0.75,
-    behavior: prefersReducedMotion() ? 'instant' : 'smooth'
-  });
-}
-
 function sessionToolClients(row) {
   if (row.kind !== 'session' && row.kind !== 'summary') return [];
   return [row.client, ...(row.groupRows || []).map(member => member.client)].filter(Boolean);
@@ -3387,19 +2416,6 @@ function syncSessionSearchChrome() {
   }
   els.sessionSearchClear?.classList.toggle('hidden', !state.sessionSearchQuery);
   if (!open) setSessionSearchStatus('', 0);
-}
-
-function setSessionSearchOpen(open, { focus = false } = {}) {
-  const next = Boolean(open);
-  if (next !== state.sessionSearchOpen) {
-    state.sessionSearchOpen = next;
-    if (!next) state.sessionSearchQuery = '';
-    state.sessionPage = 0;
-    els.breakdown.scrollTop = 0;
-    state.rowSignature = '';
-    syncSessionSearchChrome();
-  }
-  if (next && focus) els.sessionSearchInput?.focus({ preventScroll: true });
 }
 
 function updateSessionSearchQuery(value) {
@@ -4120,14 +3136,6 @@ function syncProvenanceActive() {
   return state.mode === 'sync' || Boolean(String(state.settings?.hubUrl || '').trim());
 }
 
-function limitProviderProvenance(provider) {
-  return limitProviderPresentationApi.limitProviderProvenance(provider, {
-    localDeviceId: state.settings?.deviceId || '',
-    syncActive: syncProvenanceActive(),
-    devices: state.stats?.devices || []
-  });
-}
-
 // ---------------------------------------------------------------------------
 // Subscriptions
 //
@@ -4510,7 +3518,7 @@ function renderSubscriptionSettings() {
   renderSubscriptionSyncError();
   renderSubscriptionRows();
   renderSubscriptionTotal();
-  renderSettingsSummaries();
+
   if (state.breakdown === 'subscriptions') renderSubscriptionsPanel();
   else if (state.breakdown === 'home') renderHome();
 }
@@ -4946,36 +3954,12 @@ function beginSubscriptionEdit(id) {
   showSubscriptionEditor({ id });
 }
 
-function pluginLimitMetadata(id) {
-  const active = state.pluginCatalog?.limits?.modules?.find(module => module.id === id);
-  if (active) return { ...active, status: 'active' };
-  for (const plugin of state.pluginCatalog?.plugins || []) {
-    const module = plugin.limits?.find(module => `plugin:${plugin.id}:${module.id}` === id);
-    if (module) return { ...module, id, label: module.name, status: plugin.status, identityIcon: plugin.identityIcon, presentation: { ...plugin.presentation, ...module.presentation } };
-  }
-  return null;
-}
-
 function desktopLimitProviders() {
   return [...LIMIT_PROVIDERS, ...(state.pluginCatalog?.limits?.modules || [])];
 }
-const accountSlotPanels = new Map();
-const automaticAccountPanels = new Map();
 const accountSlotLists = {};
 let accountSlotListPending = false;
-function limitAccountContext(providerId) {
-  return { settings: state.settings, records: state.stats?.limits?.providers || [],
-    devices: state.stats?.devices || [], localDeviceId: state.settings?.deviceId, probes: limitProbes,
-    providerEnabled: limitProviderEnabled(providerId), presentation: state.settings?.limitAccountPresentation?.[providerId] };
-}
-function renderAccountSlotPanels() {
-  for (const [id, panel] of accountSlotPanels) {
-    panel.update(accountSlotLists[id] || [], localProviderStatuses(id),
-      limitAccountContext(id));
-  }
-}
-
-function refreshAccountSlotPanels() {
+function refreshAccountOrder() {
   if (accountSlotListPending) return;
   accountSlotListPending = true;
   const previousSlotLists = JSON.stringify(accountSlotLists);
@@ -4985,10 +3969,6 @@ function refreshAccountSlotPanels() {
   })).then(() => {
     if (previousSlotLists === JSON.stringify(accountSlotLists)) return;
     render();
-    preserveSettingsPanelScroll(() => {
-      renderAccountSlotPanels();
-      for (const id of accountSlotPanels.keys()) renderExternalProviderStatus(id);
-    });
   }).catch(() => {}).finally(() => { accountSlotListPending = false; });
 }
 function desktopLimitRecords() {
@@ -4997,9 +3977,6 @@ function desktopLimitRecords() {
 }
 function desktopSurfaceStats() {
   return state.stats ? { ...state.stats, limits: { ...state.stats.limits, providers: desktopLimitRecords() }, pluginLimitModules: state.pluginCatalog?.limits?.modules || [] } : state.stats;
-}
-function refreshPluginLimitCredentialStatuses() {
-  if (isSettingsSurfaceVisible()) pluginLimitSettings?.refreshCredentials();
 }
 function configuredLimitProviderOrder() {
   const enabled = enabledLimitProviderSet();
@@ -5018,10 +3995,6 @@ function enabledLimitProviderSet() {
   const limitsEnabled = state.pendingLimitProviderSelection?.limitsEnabled ?? state.settings?.limitsEnabled;
   if (limitsEnabled === false) return new Set();
   return new Set(configuredLimitProviderSelection());
-}
-
-function limitProviderEnabled(providerName) {
-  return enabledLimitProviderSet().has(providerName);
 }
 
 function missingLimitProviderStatus() {
@@ -5175,41 +4148,8 @@ const limitWindowsView = window.TokenMonitorLimitWindowsView.createLimitWindowsV
 });
 
 function setLimitProbes(probes, local = settingsLocalLimits) {
-  const previous = limitProbes;
-  const previousLocal = settingsLocalLimits;
   limitProbes = Array.isArray(probes) ? probes : [];
   settingsLocalLimits = local;
-  // Settings account rows without a reading say "Checking" while a probe for
-  // them runs, so a probe starting or finishing repaints its provider's rows.
-  if (isSettingsSurfaceVisible()) {
-    const changed = new Set();
-    const collectChanges = (before, after, sourceChanged = false) => {
-      const previousByProvider = Map.groupBy(before, row => row?.provider);
-      const nextByProvider = Map.groupBy(after, row => row?.provider);
-      for (const id of new Set([...previousByProvider.keys(), ...nextByProvider.keys()])) {
-        if (sourceChanged || JSON.stringify(previousByProvider.get(id)) !== JSON.stringify(nextByProvider.get(id))) {
-          changed.add(id);
-        }
-      }
-    };
-    collectChanges(previous, limitProbes);
-    if (previousLocal?.revision !== local?.revision) {
-      collectChanges(previousLocal?.limits.providers || [], local?.limits.providers || [],
-        previousLocal?.deviceId !== local?.deviceId);
-    }
-    if (changed.size) preserveSettingsPanelScroll(() => {
-      for (const [id, panel] of accountSlotPanels) {
-        if (!changed.has(id)) continue;
-        panel.update(accountSlotLists[id] || [], localProviderStatuses(id), limitAccountContext(id));
-        renderExternalProviderStatus(id);
-      }
-      for (const [id, panel] of automaticAccountPanels) {
-        if (changed.has(id)) panel.controller.update(strictLocalProviderStatuses(id));
-      }
-      for (const [id, owner] of Object.entries(legacyAccountOwners || {})) if (changed.has(id)) owner.refreshReadings?.();
-      if (changed.has('claude')) renderExternalProviderStatus('claude');
-    });
-  }
   limitWindowsView.syncLimitRefreshButtons();
 }
 let limitProbesPushed = false;
@@ -5268,15 +4208,11 @@ function rememberLimitRowShapes(rows) {
   } catch (_) {}
 }
 
-
 function optionalFiniteNumber(value) {
   if (value === null || value === undefined || value === '') return null;
   const number = Number(value);
   return Number.isFinite(number) ? number : null;
 }
-
-
-
 
 function formatHomeLimitWindowValue(window, showUsed) {
   if (window?.planStatus === 'expired') return t('limits.mimo.planExpired');
@@ -5294,10 +4230,6 @@ function formatHomeLimitWindowValue(window, showUsed) {
   // The module heading names the mode, so the reading stays a bare number.
   return formatPercent(percent);
 }
-
-
-
-
 
 function providersByLimitProviderId(providers) {
   const byId = new Map();
@@ -5373,8 +4305,7 @@ function scheduleCodexPendingActiveAccountExpiry() {
     state.codexPendingActiveAccountTimer = null;
     applyCodexActiveAccountFromStats();
     renderLimits();
-    renderCodexAccounts();
-    renderSettingsSummaries();
+
     maybeUpdateBarsIcon();
   }, delay);
 }
@@ -6583,60 +5514,29 @@ function openHomeSettings() {
   els.settingsPanel.classList.remove('hidden');
   els.shell.classList.add('settings-open');
   els.shell.style.transform = 'translateZ(0)';
-  setSettingsSectionExpanded('main', true);
-  state.mainSettingsView = 'home';
-  state.homeLimitProvidersOpen = false;
+
   syncSettingsForm();
   ensureServiceStatusTicker();
-  requestAnimationFrame(() => {
-    els.mainViewInspector?.scrollIntoView({ block: 'nearest' });
-  });
+
 }
 
 function openTrendCollectionSettings() {
   if (!els.settingsPanel) return;
   if (!isSettingsPanelOpen()) openSettingsPanel();
-  anchorSettingsScroll(els.trendCollectionInput, () => setSettingsSectionExpanded('tools', true), 14);
-  els.trendCollectionInput?.focus({ preventScroll: true });
+
 }
 
-// Cleared when the panel closes, not when it opens: `syncSettingsForm()` runs on
-// every settings write, so clearing on the open path would wipe the field the
-// moment a filtered row's checkbox was ticked.
-function resetSettingsListSearch() {
-  state.toolSearchQuery = '';
-  state.limitProviderSearchQuery = '';
-  if (els.clientDisplaySearchInput) els.clientDisplaySearchInput.value = '';
-  if (els.limitProviderSearchInput) els.limitProviderSearchInput.value = '';
-}
-
-function resetMainViewSettings() {
-  state.mainSettingsView = 'home';
-  state.homeLimitProvidersOpen = false;
-}
-
-function openSettingsPanel(section) {
+function openSettingsPanel() {
   if (!els.settingsPanel) return;
   if (state.viewSwitcherOpen) setViewSwitcherOpen(false);
   hideHomeTrendTooltip();
   els.settingsPanel.classList.remove('hidden');
   els.shell.classList.add('settings-open');
   syncPluginLimitsDemand();
-  resetMainViewSettings();
-  state.untrackedWithDataProbed = null;
+
   syncSettingsForm();
   ensureServiceStatusTicker();
-  // General stays expanded across closes, so its expand hook alone would leave
-  // the count unrefreshed; main's cache decides whether this goes to GitHub.
-  if (state.settingsSections?.general) void refreshAboutStars();
-  if (section === 'notch') {
-    // Tile clicks keep the scroll position; this outside entry point holds the
-    // Window header at the panel top, including while a section above collapses.
-    anchorSettingsScroll(document.querySelector('[data-settings-section="window"]'), () => {
-      setSettingsSectionExpanded('window', true);
-      displaySettings?.open('notch');
-    }, 0);
-  }
+
   els.shell.style.transform = 'translateZ(0)';
   requestAnimationFrame(() => { els.shell.style.transform = ''; });
 }
@@ -6644,12 +5544,7 @@ function openSettingsPanel(section) {
 function openViewFromTray(viewId) {
   if (!availableBreakdownIds().includes(viewId)) return;
   if (state.viewSwitcherOpen) setViewSwitcherOpen(false);
-  stopWindowShortcutRecording();
-  resetSettingsListSearch();
-  syncModeSelect?.close();
-  syncContentForm?.closeHelp();
-  appearanceColorPicker.close();
-  displaySettings?.close();
+
   els.settingsPanel?.classList.add('hidden');
   els.shell.classList.remove('settings-open');
   state.untrackedWithDataProbed = null;
@@ -9165,7 +8060,6 @@ function subscriptionUpcomingRow(item, { interactive = true } = {}) {
   return row;
 }
 
-
 // The next 30 days as a line: today at the left, a pin per charge day.
 function subscriptionRunway(items, horizonDays = 30) {
   const today = subscriptionApi.todayString();
@@ -9589,7 +8483,6 @@ function renderSubscriptionsPanel() {
   chartCard.append(subscriptionSpendBars(list, groups, today));
   frag.append(chartCard);
 
-
   // A redraw replaces every control; keyboard focus stays on the same one,
   // found by the record it belongs to, or by its place among its kind.
   const active = panel.contains(document.activeElement) ? /** @type {HTMLElement} */ (document.activeElement) : null;
@@ -9627,7 +8520,6 @@ function widgetColor(key, fallback) {
 function widgetTokens(value) {
   return compactTokenApi.formatCompactTokens(value, effectiveCompactTokenUnits(), currentLocale(), { style: 'tray' });
 }
-
 
 function widgetCost(cost, unpricedTokens) {
   const node = widgetNode('span', 'widget-cost', cost == null || (unpricedTokens > 0 && !cost) ? '—' : formatCost(cost));
@@ -10192,7 +9084,6 @@ function renderAppContent({ fromSearch = false } = {}) {
   els.toolDetailFooter.classList.add('hidden');
   els.projectBreakdownFooter.classList.add('hidden');
   syncLiveTokenRateFooterState();
-  renderSessionUsageArchiveStatus();
   ensureBreakdownVisible();
   renderViewSwitcher();
   const derivedPeriod = fixedPeriodRangesApi.isDerived(state.period);
@@ -10372,7 +9263,7 @@ function renderAppContent({ fromSearch = false } = {}) {
     renderRows(rows, { incompleteHint, fromSearch });
     if (state.breakdown === 'session') scheduleSessionStatusRepaint(period, incompleteHint);
   }
-  
+
   renderFloatingBubbleContent();
   // Tell main the window has painted real content (not the static "0" defaults),
   // so a recreated window can stay hidden until it's populated. See loadWindowFile.
@@ -10704,15 +9595,6 @@ function applyAppearanceSettings(settings) {
   const depth = (glassRenderingApi.usesNativeMaterial(nativeMaterialState) ? 32 : clamp(settings?.glassBlur ?? 0, 0, 100)) / 100;
   const systemGlassDisabled = settings?.systemGlass === false;
   const isWindows = navigator.userAgent.toLowerCase().includes('windows');
-  const isMac = navigator.userAgent.includes('Macintosh');
-  const windowsGlass = windowsGlassApi.appearanceState(settings, {
-    isWindows,
-    osRelease: state.appInfo?.osRelease,
-    accentActive: (settings?.windowsAccentActive ?? state.settings?.windowsAccentActive) === true
-  });
-  const macGlass = macBackdropApi.appearanceState(settings, {
-    liquidGlassSupported: nativeMaterialState.liquidGlassSupported
-  });
   document.documentElement.style.setProperty('--glass-alpha', opacity.toFixed(2));
   const imageOpacity = clamp(Number(settings?.backgroundImageOpacity ?? defaultAppearance.backgroundImageOpacity), 0, 100) / 100;
   document.documentElement.style.setProperty('--background-image-alpha', imageOpacity.toFixed(2));
@@ -10720,60 +9602,13 @@ function applyAppearanceSettings(settings) {
   document.documentElement.style.setProperty('--line-strong-alpha', (0.18 + depth * 0.14).toFixed(3));
   document.documentElement.style.setProperty('--control-alpha', (0.03 + depth * 0.045).toFixed(3));
   document.documentElement.classList.toggle('system-glass-disabled', systemGlassDisabled);
-  const nativeMaterial = glassRenderingApi.usesNativeMaterial(nativeMaterialState);
-  const nativeTint = nativeMaterialState.type === 'liquid-glass';
-  els.glassOpacityRow?.classList.toggle('hidden', nativeTint);
-  for (const [key, mode] of nativeGlassTintSettings) {
-    const active = nativeTint && macGlass.backdropMode === mode;
-    els[`${key}Row`]?.classList.toggle('hidden', !active);
-    for (const control of [els[`${key}Input`], els[`${key}Reset`]]) {
-      if (control) control.disabled = !active;
-    }
-  }
-  for (const control of [els.glassInput, els.blurInput, els.resetGlassButton, els.resetDepthButton]) {
-    if (control) control.disabled = nativeMaterial;
-  }
-  for (const note of [els.glassInputNote, els.blurInputNote]) {
-    if (note) note.classList.toggle('hidden', !nativeMaterial);
-  }
-  els.windowsBackdropRow?.classList.toggle('hidden', !windowsGlass.showBackdropControl);
-  if (els.windowsBackdropInput) {
-    els.windowsBackdropInput.value = windowsGlass.backdropMode;
-  }
-  if (els.windowsBackdropNote) {
-    const accentFallback = windowsGlass.showAccentNote
-      && (settings?.windowsBackdropFallback ?? state.settings?.windowsBackdropFallback) === true;
-    els.windowsBackdropNote.textContent = accentFallback ? t('settings.appearance.windowsBackdropFallback') : '';
-    els.windowsBackdropNote.classList.toggle('error', accentFallback);
-    els.windowsBackdropNote.classList.toggle('hidden', !accentFallback);
-  }
-  els.macBackdropRow?.classList.toggle('hidden', !macGlass.showBackdropControl);
-  // The dock's own style overrides System Glass either way, so its selectors
-  // stay available on every macOS and Windows; material pushes land here too.
-  els.edgeDockMacBackdropRow?.classList.toggle('hidden', !isMac);
-  syncEdgeDockMacBackdropInput(settings);
-  syncNotchStyleInput(settings);
-  els.edgeDockWindowsBackdropRow?.classList.toggle('hidden', !isWindows);
-  if (els.macBackdropInput) els.macBackdropInput.value = macGlass.backdropMode;
   applyReduceMotionPreference(settings?.reduceMotion);
   applyFontSettings(settings);
   // Only full settings objects carry themeColors; glass/zoom preview patches
   // omit it, so we must not wipe theme overrides mid-slider-drag.
   if (settings && 'themeColors' in settings) {
     const key = themePresetsApi.themePaletteKey(settings, nativeMaterialState.colorScheme);
-    const changed = key !== activeThemeKey;
-    if (changed) {
-      appearanceColorPicker.close();
-      // A picker write may still be queued for the previous palette.
-      els.themeColorGrid?.replaceChildren();
-      activeThemeKey = key;
-    }
     applyThemeColors(themePresetsApi.themePalette(settings, key));
-    if (changed) {
-      invalidateThemeCodeFeedback();
-      buildAppearanceColorControls(true);
-      renderSettingsSummaries();
-    }
   }
   els.liveDot.style.display = (settings?.showLiveDot !== false) ? '' : 'none';
   renderLiveTokenRate();
@@ -10795,40 +9630,20 @@ function applyAppearanceSettings(settings) {
 
   document.documentElement.classList.remove('is-windows-glass'); // cleanup old class
   document.body.classList.remove('is-windows-glass');
-  
+
   document.documentElement.classList.toggle('is-windows', isWindows);
+  const windowsGlass = window.TokenMonitorWindowsGlass.appearanceState(settings, { isWindows, osRelease: state.appInfo?.osRelease, accentActive: (settings?.windowsAccentActive ?? state.settings?.windowsAccentActive) === true });
   document.documentElement.classList.toggle('windows-accent-square', windowsGlass.squareCorners);
   document.body.classList.toggle('is-windows', isWindows);
-  
+
   document.documentElement.classList.toggle('is-mac-legacy', isMacLegacyRadius);
   document.body.classList.toggle('is-mac-legacy', isMacLegacyRadius);
-  syncBackgroundImageStatus();
   updateTitleFit();
 }
 
 let backgroundImageActive = false;
-let backgroundImageBusy = false;
-let backgroundImageError = false;
 let backgroundImageRequest = 0;
 let backgroundImageObjectUrl = null;
-
-function syncBackgroundImageStatus() {
-  if (els.backgroundImageStatus) {
-    els.backgroundImageStatus.textContent = t(backgroundImageError
-      ? 'settings.appearance.backgroundImageError'
-      : backgroundImageActive
-        ? (nativeMaterialState.reducedTransparency || nativeMaterialState.type === 'opaque'
-          ? 'settings.appearance.backgroundImageAccessibilityHidden'
-          : nativeMaterialState.type === 'liquid-glass'
-            ? 'settings.appearance.backgroundImageNativeOverlay'
-            : 'settings.appearance.backgroundImageActive')
-        : 'settings.appearance.backgroundImageNone');
-  }
-  els.clearBackgroundImageButton?.classList.toggle('hidden', !backgroundImageActive);
-  els.backgroundImageOpacityRow?.classList.toggle('hidden', !backgroundImageActive);
-  if (els.chooseBackgroundImageButton) els.chooseBackgroundImageButton.disabled = backgroundImageBusy;
-  if (els.clearBackgroundImageButton) els.clearBackgroundImageButton.disabled = backgroundImageBusy;
-}
 
 function applyBackgroundImage(bytes) {
   // The PNG is carried over IPC as bytes and shown through a blob: URL. A
@@ -10848,8 +9663,6 @@ function applyBackgroundImage(bytes) {
     els.shell.style.removeProperty('--custom-background-image');
   }
   els.shell.classList.toggle('has-custom-background', backgroundImageActive);
-  backgroundImageError = false;
-  syncBackgroundImageStatus();
 }
 
 async function loadBackgroundImage() {
@@ -10857,64 +9670,15 @@ async function loadBackgroundImage() {
   try {
     const bytes = await window.tokenMonitor.getBackgroundImage();
     if (request === backgroundImageRequest) applyBackgroundImage(bytes);
-  } catch (_) {
-    if (request !== backgroundImageRequest) return;
-    backgroundImageError = true;
-    syncBackgroundImageStatus();
-  }
-}
-
-async function changeBackgroundImage(clear = false) {
-  if (backgroundImageBusy) return;
-  backgroundImageBusy = true;
-  backgroundImageRequest += 1;
-  syncBackgroundImageStatus();
-  try {
-    if (clear) {
-      await window.tokenMonitor.clearBackgroundImage();
-      applyBackgroundImage(null);
-    } else {
-      const result = await window.tokenMonitor.chooseBackgroundImage();
-      if (!result?.canceled && result?.bytes) applyBackgroundImage(result.bytes);
-    }
-  } catch (_) {
-    backgroundImageError = true;
-    syncBackgroundImageStatus();
-  } finally {
-    backgroundImageBusy = false;
-    syncBackgroundImageStatus();
-  }
+  } catch (_) { /* Optional background may be missing. */ }
 }
 
 const themePresetsApi = window.TokenMonitorThemePresets;
-let themeCodeFeedbackGeneration = 0;
 let appliedThemeOverrides = {};
-let activeThemeKey = 'themeColors';
 // Snapshot of the canonical brand colours, taken before any override is
 // applied. clientColors is mutated in place (other modules hold the same
 // reference), so this is the source of truth for "reset to brand".
 const BRAND_VENDOR_COLORS = vendorPresentationApi.vendorColors();
-
-function appearanceSummary() {
-  const theme = themePresetsApi.themePalette(state.settings, activeThemeKey);
-  const vendor = themePresetsApi.normalizeOverrides(state.settings?.vendorColors, Object.keys(BRAND_VENDOR_COLORS));
-  const presetId = matchingThemePresetId(theme);
-  const presetLabel = presetId ? t(`settings.appearance.preset.${presetId}`) : t('settings.appearance.custom');
-  const customVendors = Object.keys(vendor).length;
-  if (customVendors > 0) {
-    return t('settings.summary.appearance', { theme: presetLabel, vendors: customVendors });
-  }
-  return presetLabel;
-}
-
-// Recognize shipped palettes.
-function matchingThemePresetId(overrides) {
-  const resolved = themePresetsApi.mergeThemeColors(overrides);
-  for (const preset of themePresetsApi.THEME_PRESETS) {
-    if (themePresetsApi.INTERFACE_COLOR_KEYS.every((k) => resolved[k] === preset.colors[k])) return preset.id;
-  }
-  return null;
-}
 
 function applyThemeColors(overrides) {
   appliedThemeOverrides = themePresetsApi.normalizeOverrides(overrides, themePresetsApi.INTERFACE_COLOR_KEYS);
@@ -10938,309 +9702,6 @@ function resolvedThemeColor(key) {
   return appliedThemeOverrides[key] || themePresetsApi.DEFAULT_THEME[key];
 }
 
-function buildAppearanceColorControls(paletteChanged = false) {
-  renderThemePresetChips();
-  renderThemeColorGrid();
-  renderVendorColorList();
-  if (els.themeCodeInput && (paletteChanged || document.activeElement !== els.themeCodeInput)) {
-    const code = themePresetsApi.encodeThemeCode(themePresetsApi.themePalette(state.settings, activeThemeKey));
-    if (els.themeCodeInput.value !== code) {
-      els.themeCodeInput.value = code;
-      invalidateThemeCodeFeedback();
-    }
-  }
-}
-
-function renderThemePresetChips() {
-  if (!els.themePresetChips) return;
-  const automatic = state.settings?.macGlassFollowSystem !== false;
-  const activeId = automatic ? 'system' : state.settings?.pluginAuthorSkin ? null : matchingThemePresetId(state.settings?.themeColors);
-  // Rebuilding drops focus; return it to the chip a keyboard user just pressed.
-  const focused = document.activeElement;
-  const focusedId = focused && els.themePresetChips.contains(focused) ? focused.dataset?.presetId : null;
-  els.themePresetChips.innerHTML = '';
-  for (const preset of [{ id: 'system' }, ...themePresetsApi.THEME_PRESETS]) {
-    const chip = document.createElement('button');
-    chip.type = 'button';
-    chip.className = 'theme-preset-chip';
-    chip.classList.toggle('active', preset.id === activeId);
-    chip.setAttribute('aria-pressed', String(preset.id === activeId));
-    chip.dataset.presetId = preset.id;
-    const dot = document.createElement('span');
-    dot.className = preset.id === 'system' ? 'theme-preset-system-icon' : 'theme-preset-dot';
-    if (preset.colors) dot.style.background = preset.swatch || preset.colors.accent;
-    const label = document.createElement('span');
-    label.textContent = t(preset.id === 'system' ? 'settings.appearance.followSystem' : `settings.appearance.preset.${preset.id}`);
-    chip.append(dot, label);
-    chip.addEventListener('click', () => queueAppearanceColorChange(() => selectThemePreset(preset.id)));
-    els.themePresetChips.appendChild(chip);
-    if (preset.id === focusedId) chip.focus();
-  }
-  // Skins from active plugins sit beside the built-in presets; applying one
-  // writes ordinary theme colours, so it survives the plugin being removed.
-  for (const plugin of state.pluginCatalog?.plugins || []) {
-    if (plugin.status !== 'active') continue;
-    for (const skin of plugin.skins || []) {
-      const colors = themePresetsApi.mergeThemeColors({ ...state.settings?.themeColors, ...skin.colors });
-      const chip = document.createElement('button');
-      chip.type = 'button';
-      chip.className = 'theme-preset-chip theme-preset-chip-plugin';
-      chip.dataset.pluginSkin = JSON.stringify(skin);
-      // A skin without interface colours leaves Follow system on; both stay selected.
-      const active = state.settings?.pluginAuthorSkin?.ref === skin.ref && (!automatic || !Object.keys(skin.colors || {}).length);
-      chip.classList.toggle('active', active);
-      chip.setAttribute('aria-pressed', String(active));
-      chip.setAttribute('aria-description', t('settings.plugins.skinFrom', { name: plugin.name }));
-      const dot = document.createElement('span');
-      dot.className = 'theme-preset-dot';
-      dot.style.background = colors.accent;
-      const label = document.createElement('span');
-      label.textContent = skin.name;
-      chip.append(dot, label);
-      chip.addEventListener('click', () => void applyAppearancePluginSkin(skin, chip));
-      els.themePresetChips.appendChild(chip);
-    }
-  }
-}
-
-function renderAppearanceColorRows(container, keys, { rowClass, nameClass, resetLabel, nameFor, colorFor, hasOverride, preview, save, reset }) {
-  if (!container) return;
-  const existing = new Map([...container.children].map(row => [row.dataset.colorKey, row]));
-  for (const key of keys) {
-    let row = existing.get(key);
-    if (!row) {
-      row = document.createElement('div');
-      row.className = rowClass;
-      row.dataset.colorKey = key;
-      const name = document.createElement('span');
-      name.className = nameClass;
-      const swatch = document.createElement('button');
-      swatch.type = 'button';
-      swatch.className = 'color-picker-swatch';
-      swatch.setAttribute('aria-haspopup', 'dialog');
-      swatch.setAttribute('aria-controls', 'appearanceColorPicker');
-      swatch.setAttribute('aria-expanded', 'false');
-      swatch.addEventListener('click', event => appearanceColorPicker.open({
-        button: swatch, name: name.textContent, preview: value => preview(key, value), save: value => save(key, value)
-      }, event.detail === 0));
-      const resetButton = document.createElement('button');
-      resetButton.type = 'button';
-      resetButton.className = 'settings-reset-button';
-      resetButton.addEventListener('click', () => queueAppearanceColorChange(() => reset(key)));
-      const heading = document.createElement('span');
-      heading.className = 'settings-reset-heading';
-      heading.append(name, resetButton);
-      row.append(heading, swatch);
-      container.appendChild(row);
-    }
-    const [heading, swatch] = row.children;
-    const [name, resetButton] = heading.children;
-    const label = nameFor(key);
-    name.textContent = label;
-    swatch.setAttribute('aria-label', label);
-    resetButton.setAttribute('aria-label', t(resetLabel));
-    syncSettingResetVisibility(resetButton, swatch, !hasOverride(key));
-    appearanceColorPicker.setSwatch(swatch, colorFor(key));
-  }
-}
-
-// Colours a reset restores: the scheme's preset when following the system,
-// otherwise the built-in theme the manual palette started from.
-function themeBaseColors(slot) {
-  const id = slot === 'themeColors' ? themePresetsApi.normalizeThemeBase(state.settings?.themeBase) : slot === 'macGlassDarkColors' ? 'dark' : 'light';
-  return themePresetsApi.THEME_PRESETS.find(preset => preset.id === id).colors;
-}
-
-// Stored manual palettes keep only the keys that differ from Classic, so the
-// palette tracks default changes for untouched colours.
-function storedThemeColors(colors) {
-  const next = {};
-  for (const key of themePresetsApi.INTERFACE_COLOR_KEYS) {
-    if (colors[key] !== themePresetsApi.DEFAULT_THEME[key]) next[key] = colors[key];
-  }
-  return next;
-}
-
-function renderThemeColorGrid() {
-  const slot = activeThemeKey;
-  const saved = themePresetsApi.mergeThemeColors(themePresetsApi.themePalette(state.settings, slot));
-  const base = themeBaseColors(slot);
-  renderAppearanceColorRows(els.themeColorGrid, ['bg', 'text', 'muted', 'accent', 'chart'], {
-    rowClass: 'color-picker-row', nameClass: 'color-picker-name', resetLabel: 'settings.appearance.resetColor',
-    nameFor: key => t(`settings.appearance.color.${key}`), colorFor: key => saved[key],
-    hasOverride: key => saved[key] !== base[key],
-    preview: (key, value) => previewThemeColor(slot, key, value),
-    save: (key, value) => saveThemeColor(slot, key, value),
-    reset: key => resetThemeColor(slot, key)
-  });
-}
-
-function renderVendorColorList() {
-  const overrides = currentVendorOverrides();
-  renderAppearanceColorRows(els.vendorColorList, themePresetsApi.orderedVendorIds(BRAND_VENDOR_COLORS), {
-    rowClass: 'vendor-color-row', nameClass: 'vendor-color-name', resetLabel: 'settings.appearance.resetBrand',
-    nameFor: id => id === 'default' ? t('settings.appearance.vendorDefault') : themePresetsApi.vendorLabel(id),
-    colorFor: id => overrides[id] || BRAND_VENDOR_COLORS[id],
-    hasOverride: id => Object.hasOwn(overrides, id),
-    preview: previewVendorColor, save: saveVendorColor, reset: resetVendorColor
-  });
-}
-
-function queueAppearanceColorChange(write) {
-  appearanceColorPicker.close();
-  return appearanceColorPicker.enqueue(write);
-}
-
-function currentThemeOverrides(slot) {
-  return themePresetsApi.normalizeOverrides(state.settings?.[slot], themePresetsApi.INTERFACE_COLOR_KEYS);
-}
-
-function currentVendorOverrides() {
-  return themePresetsApi.normalizeOverrides(state.settings?.vendorColors, Object.keys(BRAND_VENDOR_COLORS));
-}
-
-function previewThemeColor(slot, key, value) {
-  if (!themePresetsApi.isValidHex(value)) return;
-  const next = { ...currentThemeOverrides(slot), [key]: themePresetsApi.normalizeHex(value) };
-  appearancePreview = { ...appearancePreview, [slot]: next };
-  applyThemeColors(themePresetsApi.themePalette({ ...state.settings, [slot]: next }, slot));
-  window.tokenMonitor.previewAppearance?.(appearancePreview).catch?.(() => {});
-}
-
-async function saveThemeColor(slot, key, value) {
-  if (!themePresetsApi.isValidHex(value)) return;
-  const next = { ...currentThemeOverrides(slot), [key]: themePresetsApi.normalizeHex(value) };
-  await commitThemeColors(next, false, slot);
-}
-
-async function resetThemeColor(slot, key) {
-  const { [key]: _reset, ...rest } = currentThemeOverrides(slot);
-  const next = slot === 'themeColors'
-    ? storedThemeColors({ ...themePresetsApi.mergeThemeColors(rest), [key]: themeBaseColors(slot)[key] })
-    : rest;
-  await commitThemeColors(next, false, slot);
-}
-
-async function selectThemePreset(presetId) {
-  if (presetId === 'system') {
-    await saveSettings({ macGlassFollowSystem: true });
-    return;
-  }
-  const preset = themePresetsApi.THEME_PRESETS.find((p) => p.id === presetId);
-  if (!preset) return;
-  await saveSettings({ macGlassFollowSystem: false, themeBase: preset.id, themeColors: storedThemeColors(preset.colors), pluginSkinRef: null });
-}
-
-async function commitThemeColors(overrides, resetPluginStyle = false, slot = 'themeColors') {
-  state.settings[slot] = overrides;
-  // A manual palette equal to a built-in theme becomes that theme, so the
-  // highlighted chip and the reset target never disagree.
-  const presetId = slot === 'themeColors' ? matchingThemePresetId(overrides) : null;
-  if (presetId) state.settings.themeBase = presetId;
-  applyThemeColors(themePresetsApi.themePalette(state.settings, activeThemeKey));
-  buildAppearanceColorControls();
-  renderSettingsSummaries();
-  await saveSettings({ [slot]: overrides, ...(presetId ? { themeBase: presetId } : {}), ...(resetPluginStyle && slot === 'themeColors' ? { pluginSkinRef: null } : {}) });
-}
-
-function showThemeCodeStatus(key, type = '') {
-  if (!els.themeCodeStatus) return;
-  els.themeCodeStatus.textContent = t(key);
-  els.themeCodeStatus.classList.toggle('success', type === 'success');
-  els.themeCodeStatus.classList.toggle('error', type === 'error');
-}
-
-function clearThemeCodeStatus() {
-  if (!els.themeCodeStatus) return;
-  els.themeCodeStatus.textContent = '';
-  els.themeCodeStatus.classList.remove('success', 'error');
-}
-
-function invalidateThemeCodeFeedback() {
-  themeCodeFeedbackGeneration += 1;
-  clearThemeCodeStatus();
-  return themeCodeFeedbackGeneration;
-}
-
-function themeCodeFeedbackIsCurrent(generation, code) {
-  return generation === themeCodeFeedbackGeneration && els.themeCodeInput?.value === code;
-}
-
-async function applyThemeCodeFromInput() {
-  const generation = invalidateThemeCodeFeedback();
-  const parsed = themePresetsApi.decodeThemeCode(els.themeCodeInput?.value);
-  if (!parsed.ok) {
-    const key = parsed.reason === 'unsupportedVersion'
-      ? 'settings.appearance.themeCodeUnsupported'
-      : 'settings.appearance.themeCodeInvalid';
-    showThemeCodeStatus(key, 'error');
-    return;
-  }
-  els.themeCodeInput.value = parsed.code;
-  const slot = activeThemeKey;
-  await queueAppearanceColorChange(() => commitThemeColors(parsed.colors, false, slot));
-  if (themeCodeFeedbackIsCurrent(generation, parsed.code)) {
-    showThemeCodeStatus('settings.appearance.themeCodeApplied', 'success');
-  }
-}
-
-async function pasteAndApplyThemeCode() {
-  const generation = invalidateThemeCodeFeedback();
-  const code = els.themeCodeInput?.value;
-  let text;
-  try {
-    text = await navigator.clipboard.readText();
-  } catch (_) {
-    if (!themeCodeFeedbackIsCurrent(generation, code)) return;
-    showThemeCodeStatus('settings.appearance.themeCodeCopyFailed', 'error');
-    return;
-  }
-  if (!themeCodeFeedbackIsCurrent(generation, code)) return;
-  const trimmed = (text || '').trim();
-  if (els.themeCodeInput) els.themeCodeInput.value = trimmed;
-  await applyThemeCodeFromInput();
-}
-
-async function copyCurrentThemeCode() {
-  const generation = invalidateThemeCodeFeedback();
-  const code = themePresetsApi.encodeThemeCode(themePresetsApi.themePalette(state.settings, activeThemeKey));
-  els.themeCodeInput.value = code;
-  const copied = await copyToClipboard(code);
-  if (!themeCodeFeedbackIsCurrent(generation, code)) return;
-  showThemeCodeStatus(
-    copied ? 'settings.appearance.themeCodeCopied' : 'settings.appearance.themeCodeCopyFailed',
-    copied ? 'success' : 'error'
-  );
-}
-
-function previewVendorColor(id, value) {
-  if (!themePresetsApi.isValidHex(value)) return;
-  const next = { ...currentVendorOverrides(), [id]: themePresetsApi.normalizeHex(value) };
-  applyVendorColorOverrides(next);
-  render();
-}
-
-async function saveVendorColor(id, value) {
-  if (!themePresetsApi.isValidHex(value)) return;
-  const next = { ...currentVendorOverrides(), [id]: themePresetsApi.normalizeHex(value) };
-  await commitVendorColors(next);
-}
-
-async function resetVendorColor(id) {
-  const next = { ...currentVendorOverrides() };
-  delete next[id];
-  await commitVendorColors(next);
-}
-
-async function commitVendorColors(overrides) {
-  state.settings.vendorColors = overrides;
-  applyVendorColorOverrides(overrides);
-  render();
-  buildAppearanceColorControls();
-  renderSettingsSummaries();
-  await saveSettings({ vendorColors: overrides });
-}
-
 function currentWindowBehavior(source = state.settings) {
   if (WINDOW_BEHAVIOR_VALUES.includes(source?.windowBehavior)) return source.windowBehavior;
   return source?.alwaysOnTop ? 'floating' : 'normal';
@@ -11249,94 +9710,6 @@ function currentWindowBehavior(source = state.settings) {
 function nextWindowBehavior(mode) {
   const index = WINDOW_BEHAVIOR_VALUES.indexOf(mode);
   return WINDOW_BEHAVIOR_VALUES[(index + 1) % WINDOW_BEHAVIOR_VALUES.length] || 'floating';
-}
-
-function syncWindowBehaviorControls() {
-  const mode = currentWindowBehavior();
-  const next = nextWindowBehavior(mode);
-  els.windowBehaviorInput.value = mode;
-  els.pinButton.textContent = WINDOW_BEHAVIOR_ICONS[mode] || WINDOW_BEHAVIOR_ICONS.normal;
-  els.pinButton.classList.toggle('active', mode !== 'normal');
-  const title = t('settings.windowBehavior.buttonTitle', {
-    current: t(`settings.windowBehavior.${mode}`),
-    next: t(`settings.windowBehavior.${next}`)
-  });
-  els.pinButton.setAttribute('aria-label', title);
-  // Windows-only, and only meaningful while the widget is pinned above apps:
-  // the other modes never sit over the taskbar in the first place.
-  const taskbarOptionApplies = state.appInfo?.platform === 'win32' && mode === 'floating';
-  els.keepAboveTaskbarRow?.classList.toggle('hidden', !taskbarOptionApplies);
-  if (els.keepAboveTaskbarInput) els.keepAboveTaskbarInput.checked = state.settings?.keepAboveTaskbar === true;
-}
-
-function syncWindowShortcutStatus() {
-  const note = els.windowToggleShortcutNote;
-  const value = els.windowToggleShortcutValue;
-  const clearButton = els.windowToggleShortcutClearButton;
-  if (!note || !value) return;
-  const shortcut = normalizeWindowToggleShortcutValue(state.settings?.windowToggleShortcut);
-  // The value pill doubles as the record button, so its empty state is the action ("Record"), not "Off".
-  const display = windowShortcutApi.formatWindowToggleShortcut(shortcut, t('settings.shortcut.record'), state.appInfo?.platform);
-  const status = state.settings?.windowToggleShortcutStatus?.state || (shortcut ? 'unregistered' : 'off');
-  value.classList.toggle('recording', state.recordingWindowShortcut);
-  value.textContent = state.recordingWindowShortcut ? t('settings.shortcut.recording') : display;
-  value.setAttribute('aria-description', t('settings.shortcut.record'));
-  if (clearButton) clearButton.disabled = !shortcut && !state.recordingWindowShortcut;
-  note.classList.toggle('error', state.windowShortcutInvalid || (Boolean(shortcut) && status !== 'registered'));
-  if (state.recordingWindowShortcut) {
-    note.textContent = state.windowShortcutInvalid ? t('settings.display.windowShortcutInvalid') : t('settings.display.windowShortcutListening');
-  } else if (!shortcut) {
-    note.textContent = t('settings.display.windowShortcutNote');
-  } else if (status === 'registered') {
-    // The value pill already shows the active shortcut; repeating it here reads as clutter.
-    note.textContent = t('settings.display.windowShortcutNote');
-  } else {
-    note.textContent = t('settings.display.windowShortcutConflict', {
-      shortcut: display
-    });
-  }
-}
-
-function stopWindowShortcutRecording() {
-  if (!state.recordingWindowShortcut) return;
-  state.recordingWindowShortcut = false;
-  state.windowShortcutInvalid = false;
-  window.removeEventListener('keydown', handleWindowShortcutRecordKey, true);
-  syncWindowShortcutStatus();
-}
-
-function startWindowShortcutRecording() {
-  if (state.recordingWindowShortcut) return;
-  state.recordingWindowShortcut = true;
-  state.windowShortcutInvalid = false;
-  window.addEventListener('keydown', handleWindowShortcutRecordKey, true);
-  syncWindowShortcutStatus();
-}
-
-async function setWindowToggleShortcut(shortcut) {
-  stopWindowShortcutRecording();
-  await saveSettings({ windowToggleShortcut: shortcut });
-}
-
-function handleWindowShortcutRecordKey(event) {
-  if (!state.recordingWindowShortcut) return;
-  event.preventDefault();
-  event.stopPropagation();
-  const result = windowShortcutApi.windowToggleShortcutFromEvent(event, navigator.platform);
-  if (result.action === 'cancel') {
-    stopWindowShortcutRecording();
-    return;
-  }
-  if (result.action === 'clear') {
-    setWindowToggleShortcut('').catch(() => {});
-    return;
-  }
-  if (result.action === 'record') {
-    setWindowToggleShortcut(result.shortcut).catch(() => {});
-    return;
-  }
-  state.windowShortcutInvalid = true;
-  syncWindowShortcutStatus();
 }
 
 function applyFloatingBubbleState(payload = {}, options = {}) {
@@ -11379,15 +9752,6 @@ function applyFloatingBubbleState(payload = {}, options = {}) {
     renderFloatingBubbleContent();
   }
   ensureServiceStatusTicker();
-}
-
-const BUBBLE_CONTENT_VALUES = ['icon', 'tokens', 'cost', 'both', 'tokensMonth', 'costMonth', 'bothMonth', 'tokensAll', 'costAll', 'bothAll', 'limitsAllSessions', 'liveTokenRate', 'bars', 'barsSession', 'barsWeekly', 'barsAllSessions', 'custom'];
-function normalizeTrayContentValue(value) {
-  return BUBBLE_CONTENT_VALUES.includes(value) ? value : 'icon';
-}
-
-function normalizeWindowToggleShortcutValue(value) {
-  return windowShortcutApi.normalizeWindowToggleShortcut(value);
 }
 
 const BUBBLE_CONTENT_MIN_W = 34;
@@ -11607,611 +9971,6 @@ function handleFloatingBubblePointerUp(event) {
   event.preventDefault();
 }
 
-function appearancePatchFromControls() {
-  const systemGlass = els.systemGlassInputs?.find((input) => input.checked)?.value !== 'off';
-  return {
-    systemGlass,
-    windowsBackdrop: windowsGlassApi.normalizeWindowsBackdropMode(els.windowsBackdropInput?.value),
-    macBackdrop: macBackdropApi.normalizeMacBackdropMode(els.macBackdropInput?.value),
-    reduceMotion: els.reduceMotionInputs?.find((input) => input.checked)?.value || 'system',
-    tokenNumberAnimation: tokenNumberAnimationApi.normalize(els.tokenNumberAnimationInput?.value),
-    showLiveDot: Boolean(els.liveDotInput.checked),
-    showToolIcons: Boolean(els.toolIconsInput.checked),
-    titleIconOnly: Boolean(els.titleIconInput.checked),
-    showCompactTotalTokens: Boolean(els.showCompactTotalTokensInput.checked),
-    detailTokensUseCompactUnits: Boolean(els.detailTokensUseCompactUnitsInput?.checked),
-    showLiveTokenRate: Boolean(els.showLiveTokenRateInput.checked),
-    liveTokenRateScope: els.liveTokenRateScopeInput?.value === 'device' ? 'device' : 'all',
-    compactTokenUnits: els.compactTokenUnitsInput?.value === 'localized' ? 'localized' : 'western',
-    settingsInTitlebar: Boolean(els.swapSettingsRefreshInput.checked),
-    glassOpacity: Number(els.glassInput.value === '' ? defaultAppearance.glassOpacity : els.glassInput.value),
-    glassBlur: Number(els.blurInput.value === '' ? defaultAppearance.glassBlur : els.blurInput.value),
-    ...Object.fromEntries(nativeGlassTintSettings.map(([key, mode]) => [key,
-      macBackdropApi.normalizeLiquidGlassTint(els[`${key}Input`]?.value, mode)
-    ])),
-    backgroundImageOpacity: Number(els.backgroundImageOpacityInput?.value || defaultAppearance.backgroundImageOpacity),
-    zoomFactor: Number(els.zoomInput.value === '' ? defaultAppearance.zoomFactor * 100 : els.zoomInput.value) / 100
-  };
-}
-
-function fontControlsFor(role) {
-  return role === 'display'
-    ? { preset: els.displayFontPreset, input: els.displayFontInput, customRow: els.displayFontCustomRow }
-    : { preset: els.interfaceFontPreset, input: els.interfaceFontInput, customRow: els.interfaceFontCustomRow };
-}
-
-function syncFontCustomRow(role) {
-  const controls = fontControlsFor(role);
-  const isCustom = controls.preset?.value === 'custom';
-  controls.customRow?.classList.toggle('hidden', !isCustom);
-  if (controls.input) controls.input.disabled = !isCustom;
-  updateFontPreview(role);
-}
-
-function fontFamilyFromControls(role) {
-  const controls = fontControlsFor(role);
-  return fontSettingsApi.fontFamilyForPreset(controls.preset?.value || (role === 'display' ? 'follow' : 'app'), controls.input?.value, role);
-}
-
-function fontPreviewForControls(role) {
-  const resolved = resolveMainWindowFonts({
-    interfaceFontFamily: fontFamilyFromControls('interface'),
-    displayFontFamily: fontFamilyFromControls('display')
-  });
-  return role === 'display' ? resolved.displayFont : resolved.interfaceFont;
-}
-
-function updateFontPreview(role) {
-  const preview = role === 'display' ? els.displayFontPreview : els.interfaceFontPreview;
-  if (preview) preview.style.fontFamily = fontPreviewForControls(role);
-}
-
-function fontPatchFromControls() {
-  return {
-    interfaceFontFamily: fontFamilyFromControls('interface'),
-    displayFontFamily: fontFamilyFromControls('display')
-  };
-}
-
-function previewFontSettings() {
-  syncFontCustomRow('interface');
-  syncFontCustomRow('display');
-  applyFontSettings(fontPatchFromControls());
-}
-
-async function saveFontSettingsFromControls() {
-  previewFontSettings();
-  await saveSettings(fontPatchFromControls());
-}
-
-function handleFontPresetChange(role) {
-  syncFontCustomRow(role);
-  const controls = fontControlsFor(role);
-  previewFontSettings();
-  if (controls.preset?.value === 'custom') {
-    controls.input?.focus();
-    if (!fontSettingsApi.normalizeFontFamily(controls.input?.value)) return;
-  }
-  void saveFontSettingsFromControls();
-}
-
-async function resetInterfaceFont() {
-  if (els.interfaceFontPreset) els.interfaceFontPreset.value = 'app';
-  if (els.interfaceFontInput) els.interfaceFontInput.value = '';
-  syncFontCustomRow('interface');
-  previewFontSettings();
-  await saveSettings({ interfaceFontFamily: '' });
-}
-
-async function resetDisplayFont() {
-  if (els.displayFontPreset) els.displayFontPreset.value = 'app';
-  if (els.displayFontInput) els.displayFontInput.value = '';
-  syncFontCustomRow('display');
-  previewFontSettings();
-  await saveSettings({ displayFontFamily: fontSettingsApi.DEFAULT_DISPLAY_FONT });
-}
-
-function syncFontSettingsControls() {
-  if (els.textSizeInput) els.textSizeInput.value = fontSettingsApi.normalizeTextSize(state.settings?.textSize);
-  for (const [role, settingKey] of [['interface', 'interfaceFontFamily'], ['display', 'displayFontFamily']]) {
-    const controls = fontControlsFor(role);
-    const value = fontSettingsApi.normalizeFontFamily(state.settings?.[settingKey]);
-    const preset = fontSettingsApi.presetForFontFamily(value, role);
-    if (controls.preset) controls.preset.value = preset;
-    if (controls.input) controls.input.value = preset === 'custom' ? value : '';
-    syncFontCustomRow(role);
-    const isInterface = role === 'interface';
-    const reset = isInterface ? els.resetInterfaceFontButton : els.resetDisplayFontButton;
-    const control = controls.preset?.parentElement.querySelector('.select-control-trigger') || controls.preset;
-    syncSettingResetVisibility(reset, control, value === (isInterface ? '' : fontSettingsApi.DEFAULT_DISPLAY_FONT));
-  }
-}
-
-function syncSliderRow(input) {
-  if (!input) return;
-  const valueEl = input.closest('.settings-slider-item')?.querySelector('.slider-value');
-  if (valueEl) valueEl.textContent = String(Math.round(Number(input.value)));
-}
-
-function syncSliderRows() {
-  const sliders = [
-    [els.glassInput, els.resetGlassButton, defaultAppearance.glassOpacity],
-    [els.blurInput, els.resetDepthButton, defaultAppearance.glassBlur],
-    [els.backgroundImageOpacityInput, els.resetBackgroundImageOpacityButton, defaultAppearance.backgroundImageOpacity],
-    [els.zoomInput, els.resetZoomButton, Math.round(defaultAppearance.zoomFactor * 100)],
-    ...nativeGlassTintSettings.map(([key, mode]) => [
-      els[`${key}Input`], els[`${key}Reset`], macBackdropApi.normalizeLiquidGlassTint(undefined, mode)
-    ])
-  ];
-  for (const [input, reset, defaultValue] of sliders) {
-    syncSliderRow(input);
-    if (input) syncSettingResetVisibility(reset, input, Number(input.value) === defaultValue);
-  }
-}
-
-function applyAppearanceFromControls() {
-  const patch = appearancePatchFromControls();
-  appearancePreview = { ...appearancePreview, ...patch };
-  applyAppearanceSettings(patch);
-  syncSliderRows();
-  window.tokenMonitor.previewAppearance?.(appearancePreview).catch(() => {});
-}
-
-async function saveAppearanceFromControls() {
-  await saveSettings({ ...appearancePatchFromControls(), discordRpcEnabled: false });
-}
-
-function syncHubModeUi() {
-  syncContentForm?.syncSettings();
-  const mode = state.settings.hubMode || 'local';
-  els.hubModeOptions.value = mode;
-  const icloudSupported = state.appInfo?.platform === 'darwin';
-  if (els.icloudModeOption) els.icloudModeOption.disabled = !icloudSupported;
-  els.hubClientFields.classList.toggle('hidden', mode !== 'client');
-  els.hubClientFields.inert = mode !== 'client';
-  els.hubHostFields.classList.toggle('hidden', mode !== 'host');
-  els.hubHostFields.inert = mode !== 'host';
-  if (els.icloudFields) {
-    els.icloudFields.classList.toggle('hidden', mode !== 'icloud');
-    els.icloudFields.inert = mode !== 'icloud';
-  }
-  // Blocks outside the per-mode field groups name the modes they belong to.
-  for (const node of els.syncMap.querySelectorAll('[data-sync-modes]')) {
-    const shown = node.dataset.syncModes.split(' ').includes(mode);
-    node.hidden = !shown;
-    node.inert = !shown;
-  }
-  if (mode === 'host') {
-    els.hubSecretInput.value = state.settings.hubHostSecret || '';
-    renderHubStatus();
-  } else {
-    renderIcloudStatus();
-  }
-  syncModeSelect?.sync();
-  renderSyncPanel();
-  renderHubBuildStatus();
-  syncHubConnectionUi();
-  syncHubSaveButton();
-}
-
-function renderIcloudStatus() {
-  if (!els.icloudStatus || !els.icloudRootStatus) return;
-  const supported = state.appInfo?.platform === 'darwin';
-  const info = state.icloudStatus || state.hubInfo?.icloud || null;
-  if (!supported) {
-    els.icloudStatus.textContent = t('settings.sync.icloudUnsupported');
-    els.icloudStatus.className = 'hub-status';
-    els.icloudRootStatus.textContent = '';
-    return;
-  }
-  const status = String(info?.state || 'waiting');
-  const labels = {
-    available: 'settings.sync.icloudAvailable',
-    initializing: 'settings.sync.icloudInitializing',
-    starting: 'settings.sync.icloudInitializing',
-    waiting: 'settings.sync.icloudWaiting',
-    unavailable: 'settings.sync.icloudUnavailable',
-    error: 'settings.sync.icloudError',
-    stopped: 'settings.sync.icloudWaiting'
-  };
-  els.icloudStatus.textContent = t(labels[status] || 'settings.sync.icloudWaiting');
-  els.icloudStatus.className = `hub-status${status === 'available' ? ' ok' : status === 'error' ? ' error' : ''}`;
-  const root = String(info?.root || '').trim();
-  els.icloudRootStatus.textContent = root
-    ? `${t('settings.sync.icloudRoot')}: ${root}`
-    : t('settings.sync.icloudRootWaiting');
-}
-
-function renderHubStatus() {
-  renderIcloudStatus();
-  if (!els.hubStatusRow || !els.hubAddressList) return;
-  const info = state.hubInfo;
-  const port = Number(state.settings.hubHostPort || 17321);
-  if (!info) {
-    els.hubStatusRow.textContent = t('settings.sync.starting');
-    els.hubStatusRow.className = 'hub-status';
-    els.hubAddressList.replaceChildren();
-    return;
-  }
-  if (info.error) {
-    const code = info.error.code === 'EADDRINUSE' ? t('settings.sync.portInUse', { port }) : info.error.code || t('settings.common.error');
-    els.hubStatusRow.textContent = `${code} — ${info.error.message}`;
-    els.hubStatusRow.className = 'hub-status error';
-    els.hubAddressList.replaceChildren();
-    return;
-  }
-  if (!info.listening) {
-    els.hubStatusRow.textContent = t('settings.sync.hubStopped');
-    els.hubStatusRow.className = 'hub-status';
-    els.hubAddressList.replaceChildren();
-    return;
-  }
-  els.hubStatusRow.textContent = t('settings.sync.listening', { port: info.listeningPort });
-  els.hubStatusRow.className = 'hub-status ok';
-  renderHubAddresses(info.lanAddresses || [], info.listeningPort);
-}
-
-const SYNC_PANEL_AGE_REFRESH_MS = 30_000;
-const SYNC_UPLOAD_INTERVAL_KEYS = {
-  600000: 'settings.sync.uploadInterval.10m',
-  1200000: 'settings.sync.uploadInterval.20m',
-  1800000: 'settings.sync.uploadInterval.30m'
-};
-let syncPanelRows = [];
-let syncPanelListScope = '';
-let syncPanelAgeTimer = 0;
-const syncPanelSignalObserver = els.syncPanelSignal && typeof IntersectionObserver === 'function'
-  ? new IntersectionObserver(([entry]) => {
-    els.syncPanelSignal.dataset.visible = String(entry.isIntersecting);
-  }, { root: els.settingsPanel }) : null;
-syncPanelSignalObserver?.observe(els.syncPanelSignal);
-window.addEventListener('unload', () => syncPanelSignalObserver?.disconnect(), { once: true });
-
-// The sync settings status and device list reflect what the sync backend holds. Runs on every connection/stats push while the
-// settings panel is open; keyed rows keep their controls through updates and sorting.
-function renderSyncPanel() {
-  if (!els.syncDevicePanel) return;
-  const hubMode = state.settings?.hubMode || 'local';
-  const shared = SHARED_SYNC_MODES.has(hubMode)
-    && (hubMode !== 'icloud' || state.appInfo?.platform === 'darwin');
-  if (els.deviceIconLocalRow) els.deviceIconLocalRow.hidden = shared && state.mode === 'sync'
-    && state.stats?.devices?.some(device => device.deviceId === state.settings?.deviceId);
-  els.syncDevicePanel.hidden = !shared;
-  if (!shared) {
-    syncPanelRows = [];
-    renderSyncPanelDevices(syncPanelRows);
-    stopSyncPanelAgeTimer();
-    return;
-  }
-  // Client mode without a Hub URL runs the local collector, whose stats hold
-  // only this machine: that is not a device list from any Hub.
-  syncPanelRows = state.mode === 'sync'
-    ? syncDevicePanelApi.deviceRows(state.stats?.devices, {
-      localDeviceId: state.settings?.deviceId || ''
-    })
-    : [];
-  renderSyncPanelConnection(hubMode);
-  renderSyncPanelDevices(syncPanelRows);
-  updateSyncPanelAges();
-  if (!syncPanelAgeTimer) syncPanelAgeTimer = setInterval(tickSyncPanelAges, SYNC_PANEL_AGE_REFRESH_MS);
-}
-
-function renderSyncPanelConnection(hubMode) {
-  els.syncPanelSignal.dataset.windowHidden = String(isRendererWindowHidden());
-  const show = hubMode === 'client';
-  els.syncPanelConnection.hidden = !show;
-  if (!show) return;
-  const failure = streamFailureText(state.streamFailure);
-  const connection = syncDevicePanelApi.clientConnectionState({
-    mode: state.mode,
-    streamConnected: state.streamConnected,
-    failureReason: failure
-  });
-  els.syncPanelConnection.dataset.state = connection;
-  els.syncPanelState.textContent = t(`settings.sync.panel.${connection}`);
-  els.syncPanelDetail.textContent = connection === 'disconnected' ? failure : '';
-  els.syncPanelDetail.hidden = connection !== 'disconnected';
-  if (els.syncPanelUpload) els.syncPanelUpload.hidden = !String(state.settings?.hubUrl || '').trim();
-}
-
-function syncPanelUploadText() {
-  const local = syncPanelRows.find((row) => row.isLocal);
-  if (!local) return '';
-  const age = relativeAgeLabel(local.syncedAt);
-  const uploaded = age ? t('settings.sync.panel.lastUpload', { age }) : t('settings.sync.panel.notUploaded');
-  const intervalKey = SYNC_UPLOAD_INTERVAL_KEYS[Number(state.settings?.syncUploadIntervalMs) || 0];
-  return intervalKey ? `${uploaded} · ${t(intervalKey)}` : uploaded;
-}
-
-function syncPanelPresenceText(row) {
-  const age = relativeAgeLabel(row.syncedAt);
-  if (row.isLocal && !row.syncedAt) return t('settings.sync.panel.notUploaded');
-  if (row.stale) return age ? `${t('home.staleDevice')} · ${deviceSyncedLabel(row.syncedAt)}` : t('home.staleDevice');
-  return deviceSyncedLabel(row.syncedAt);
-}
-
-function updateSyncPanelAges() {
-  if (els.syncPanelUpload && !els.syncPanelUpload.hidden) {
-    els.syncPanelUpload.textContent = syncPanelUploadText() || t('settings.sync.panel.notUploaded');
-  }
-  const rowsByKey = new Map(syncPanelRows.map((row) => [row.key, row]));
-  for (const element of els.syncDeviceList?.querySelectorAll('.sync-device-age') || []) {
-    const row = rowsByKey.get(element.dataset.key);
-    if (!row) continue;
-    element.textContent = syncPanelPresenceText(row);
-    const date = row.syncedAt ? new Date(row.syncedAt) : null;
-    element.setAttribute('aria-description', date && !Number.isNaN(date.getTime()) ? date.toLocaleString(currentLocale()) : '');
-  }
-}
-
-function tickSyncPanelAges() {
-  if (!isSettingsSurfaceVisible() || els.syncDevicePanel?.hidden) {
-    stopSyncPanelAgeTimer();
-    return;
-  }
-  updateSyncPanelAges();
-}
-
-function stopSyncPanelAgeTimer() {
-  if (!syncPanelAgeTimer) return;
-  clearInterval(syncPanelAgeTimer);
-  syncPanelAgeTimer = 0;
-}
-
-function renderSyncPanelDevices(rows) {
-  const counts = syncDevicePanelApi.deviceCounts(rows);
-  els.syncPanelCount.textContent = counts.total > 0 ? t('settings.sync.panel.onlineCount', counts) : '';
-  const list = els.syncDeviceList;
-  const scope = JSON.stringify([
-    state.settings?.hubMode, state.mode, state.settings?.deviceId,
-    state.settings?.hubUrl, state.settings?.secret,
-    state.settings?.hubHostPort, state.settings?.hubHostSecret
-  ]);
-  if (scope !== syncPanelListScope) {
-    for (const select of list.querySelectorAll('.device-icon-select')) deviceIconsApi.destroyDeviceIconSelect(select);
-    for (const remove of list.querySelectorAll('.device-delete-button')) resetDeviceDeleteConfirmation(remove);
-    list.replaceChildren();
-    syncPanelListScope = scope;
-  }
-  const existing = new Map(Array.from(list.children, item => [item.dataset.key, item]));
-  const wanted = new Set(rows.map(row => row.key));
-  for (const [key, item] of existing) {
-    if (wanted.has(key)) continue;
-    const select = item.querySelector('.device-icon-select');
-    if (select) deviceIconsApi.destroyDeviceIconSelect(select);
-    const remove = item.querySelector('.device-delete-button');
-    if (remove) resetDeviceDeleteConfirmation(remove);
-    item.remove();
-  }
-  if (rows.length === 0) {
-    const empty = document.createElement('div');
-    empty.className = 'sync-device-empty';
-    empty.textContent = t(state.mode === 'sync' ? 'settings.sync.panel.empty' : 'settings.sync.panel.waiting');
-    list.replaceChildren(empty);
-    return;
-  }
-  rows.forEach((row, index) => {
-    let item = existing.get(row.key);
-    if (item) updateSyncDeviceRow(item, row);
-    else item = syncDeviceRow(row);
-    const before = list.children[index] || null;
-    if (before === item) return;
-    // Moving a live row with insertBefore would blur its confirmation button.
-    if (item.parentElement === list) list.moveBefore(item, before);
-    else list.insertBefore(item, before);
-  });
-}
-
-function syncDeviceRow(row) {
-  const item = document.createElement('div');
-  item.className = `sync-device-row${row.isLocal ? ' is-local' : ''}${row.stale ? ' is-stale' : ''}`;
-  item.dataset.key = row.key;
-
-  const mark = document.createElement('span');
-  mark.className = 'sync-device-mark';
-  mark.setAttribute('aria-hidden', 'true');
-
-  const main = document.createElement('div');
-  main.className = 'sync-device-main';
-  const title = document.createElement('div');
-  title.className = 'sync-device-title';
-  const name = document.createElement('span');
-  name.className = 'sync-device-name';
-  title.append(name);
-  const meta = document.createElement('div');
-  meta.className = 'sync-device-meta';
-  const metaText = document.createElement('span');
-  metaText.className = 'sync-device-meta-text';
-  meta.append(metaText);
-  main.append(title, meta);
-
-  const side = document.createElement('div');
-  side.className = 'sync-device-side';
-  const presence = document.createElement('span');
-  presence.className = 'sync-device-presence';
-  const dot = document.createElement('span');
-  dot.className = 'sync-device-dot';
-  dot.setAttribute('aria-hidden', 'true');
-  const age = document.createElement('span');
-  age.className = 'sync-device-age';
-  age.dataset.key = row.key;
-  presence.append(dot, age);
-  side.append(presence);
-
-  item.append(mark, main, side);
-  updateSyncDeviceRow(item, row);
-  return item;
-}
-
-let deviceIconSave = Promise.resolve();
-function saveDeviceIcon(deviceId, kind, detectedKind) {
-  const scope = state.settings.deviceIconScope || 'local';
-  const save = deviceIconSave.then(() => saveSettings(deviceIconsApi.deviceIconPatch(
-    { ...state.settings, deviceIconScope: scope }, deviceId, kind, detectedKind
-  )));
-  deviceIconSave = save.catch(() => {});
-  return save;
-}
-
-function updateSyncDeviceRow(item, row) {
-  const iconKind = deviceIconsApi.deviceIconKind(state.settings, { ...row, deviceId: row.key });
-  const signature = JSON.stringify([
-    iconKind, row.deviceKind, deviceIconsApi.deviceIconOverride(state.settings, row.key), state.settings?.deviceIconScope,
-    currentLocale(), row.name, row.hostname, row.platform, row.osName, row.osVersion,
-    row.agentVersion, row.agentRuntime, row.isLocal, row.stale, row.canRemove,
-    devicesBeingDeleted.has(row.key), Boolean(window.tokenMonitor.deleteDevice)
-  ]);
-  if (item.dataset.signature === signature) return;
-  item.dataset.signature = signature;
-  item.className = `sync-device-row${row.isLocal ? ' is-local' : ''}${row.stale ? ' is-stale' : ''}`;
-  const mark = item.querySelector('.sync-device-mark');
-  const os = osIconFor(row.platform);
-  mark.className = os ? `sync-device-mark row-icon row-icon-os-${os}` : 'sync-device-mark sync-device-mark-generic';
-  const name = item.querySelector('.sync-device-name');
-  name.textContent = row.name;
-  name.setAttribute('aria-label', row.hostname && row.hostname !== row.name ? `${row.name} · ${row.hostname}` : row.name);
-  const title = item.querySelector('.sync-device-title');
-  let badge = title.querySelector('.sync-device-badge');
-  if (row.isLocal) {
-    if (!badge) {
-      badge = document.createElement('span');
-      badge.className = 'sync-device-badge';
-      title.append(badge);
-    }
-    badge.textContent = t('settings.sync.panel.thisDevice');
-  } else badge?.remove();
-  item.querySelector('.sync-device-meta-text').textContent = [
-    deviceBreakdownApi.devicePlatformLabel(row.platform, row.osName, row.osVersion),
-    [deviceRuntimeLabel(row.agentRuntime), row.agentVersion ? `v${row.agentVersion}` : ''].filter(Boolean).join(' ')
-  ].filter(Boolean).join(' · ');
-  const side = item.querySelector('.sync-device-side');
-  let iconSelect = item.querySelector('.device-icon-select');
-  if (!iconSelect) {
-    const control = document.createElement('span');
-    control.className = 'sync-device-icon-control';
-    iconSelect = document.createElement('select');
-    iconSelect.className = 'device-icon-select';
-    iconSelect.addEventListener('change', async () => {
-      iconSelect.disabled = true;
-      deviceIconsApi.syncDeviceIconSelect(iconSelect);
-      try { await saveDeviceIcon(row.key, iconSelect.value, iconSelect.dataset.detectedKind); }
-      finally {
-        iconSelect.disabled = false;
-        iconSelect.value = deviceIconsApi.deviceIconKind(state.settings, { deviceId: row.key, deviceKind: iconSelect.dataset.detectedKind });
-        deviceIconsApi.syncDeviceIconSelect(iconSelect);
-      }
-    });
-    control.append(iconSelect);
-    title.append(control);
-  }
-  iconSelect.setAttribute('aria-label', `${t('devices.icon.label')} · ${row.name}`);
-  deviceIconsApi.populateDeviceIconSelect(iconSelect, t, row.deviceKind);
-  iconSelect.value = iconKind;
-  deviceIconsApi.syncDeviceIconSelect(iconSelect);
-  let remove = side.querySelector('.device-delete-button');
-  if (row.canRemove && row.stale && !row.isLocal && window.tokenMonitor.deleteDevice) {
-    if (!remove) {
-      remove = createDeviceRemoveButton(row.key, t('devices.remove'), t('devices.removeConfirm'));
-      const action = document.createElement('span');
-      action.className = 'sync-device-action';
-      action.append(remove);
-      side.append(action);
-    }
-    remove.dataset.idleText = t('devices.remove');
-    remove.dataset.confirmText = t('devices.removeConfirm');
-    remove.querySelector('.device-delete-label').textContent = remove.dataset.confirm === 'true'
-      ? remove.dataset.confirmText : remove.dataset.idleText;
-    remove.disabled = devicesBeingDeleted.has(row.key);
-  } else if (remove) {
-    resetDeviceDeleteConfirmation(remove);
-    remove.parentElement.remove();
-  }
-}
-
-function renderHubBuildStatus() {
-  if (!els.hubBuildStatus) return;
-  const savedUrl = String(state.settings?.hubUrl || '').trim().replace(/\/$/, '');
-  const visible = state.settings?.hubMode === 'client'
-    && (!state.hubBuildStatus?.hubUrl || state.hubBuildStatus.hubUrl === savedUrl);
-  const model = visible ? hubBuildPresentationApi.presentation(state.hubBuildStatus) : null;
-  // Label the confirmed backend, not its version status. Version notices stay
-  // near the connection fields, and a matching build needs no extra message.
-  const current = model?.tone === 'ok';
-  const knownRuntime = ['cloudflare-worker', 'node-hub'].includes(state.hubBuildStatus?.runtime);
-  if (els.syncPanelBuild) {
-    els.syncPanelBuild.hidden = !model || !knownRuntime;
-    els.syncPanelBuild.textContent = model && knownRuntime ? t(model.targetKey) : '';
-  }
-  if (!model || current) {
-    els.hubBuildStatus.hidden = true;
-    els.hubBuildStatus.textContent = '';
-    return;
-  }
-  const target = t(model.targetKey);
-  els.hubBuildStatus.textContent = t(model.key, { target });
-  els.hubBuildStatus.className = `hub-status hub-build-status${model.tone ? ` ${model.tone}` : ''}`;
-  els.hubBuildStatus.hidden = false;
-}
-
-let hubAddressesExpanded = false;
-function hubAddressRow(addr, port) {
-  const url = `http://${addr.address}:${port}`;
-  const row = document.createElement('div');
-  row.className = 'hub-address-row';
-  const code = document.createElement('code');
-  code.textContent = url;
-  const ifaceLabel = document.createElement('span');
-  ifaceLabel.className = 'hub-address-iface';
-  ifaceLabel.textContent = addr.interface;
-  const copy = document.createElement('button');
-  copy.type = 'button';
-  copy.className = 'icon-button';
-  copy.setAttribute('aria-label', t('settings.sync.copyUrl', { url }));
-  copy.textContent = '⧉';
-  copy.addEventListener('click', () => copyToClipboard(url, copy));
-  row.append(code, ifaceLabel, copy);
-  return row;
-}
-
-function renderHubAddresses(addresses, port) {
-  els.hubAddressList.replaceChildren();
-  if (addresses.length === 0) {
-    const empty = document.createElement('div');
-    empty.className = 'hub-address-empty';
-    empty.textContent = t('settings.sync.noLanAddress', { port });
-    els.hubAddressList.appendChild(empty);
-    return;
-  }
-  // Lead with the network card other devices most likely share, not a VPN or
-  // virtual adapter; the rest stay one click away.
-  const physical = addr => /^(en|eth|wl|wi-?fi|ethernet)/i.test(String(addr.interface || ''));
-  const ordered = [...addresses.filter(physical), ...addresses.filter(addr => !physical(addr))];
-  const header = document.createElement('div');
-  header.className = 'hub-address-header';
-  header.textContent = t('settings.sync.connectWith');
-  els.hubAddressList.append(header, hubAddressRow(ordered[0], port));
-  const rest = ordered.slice(1);
-  if (rest.length === 0) return;
-  const extra = document.createElement('div');
-  extra.className = 'hub-address-extra';
-  extra.id = 'hubAddressExtra';
-  extra.hidden = !hubAddressesExpanded;
-  extra.append(...rest.map(addr => hubAddressRow(addr, port)));
-  const more = document.createElement('button');
-  more.type = 'button';
-  more.className = 'hub-address-more';
-  more.setAttribute('aria-expanded', String(hubAddressesExpanded));
-  more.setAttribute('aria-controls', extra.id);
-  more.textContent = hubAddressesExpanded ? t('settings.sync.fewerAddresses') : t('settings.sync.moreAddresses', { count: rest.length });
-  more.addEventListener('click', () => {
-    hubAddressesExpanded = !hubAddressesExpanded;
-    renderHubAddresses(addresses, port);
-    els.hubAddressList.querySelector('.hub-address-more')?.focus({ preventScroll: true });
-  });
-  // The toggle precedes the rows it reveals, so Tab reaches them next.
-  els.hubAddressList.append(more, extra);
-}
-
 async function copyToClipboard(text, button) {
   try {
     if (window.tokenMonitor.copyText) await window.tokenMonitor.copyText(text);
@@ -12227,127 +9986,9 @@ async function copyToClipboard(text, button) {
   }
 }
 
-async function refreshHubInfo() {
-  if (!window.tokenMonitor.getHubInfo) return;
-  try {
-    state.hubInfo = await window.tokenMonitor.getHubInfo();
-    if (state.hubInfo?.icloud) state.icloudStatus = state.hubInfo.icloud;
-    renderHubStatus();
-  } catch (_) { /* ignore */ }
-}
-
-const HUB_BUILD_STATUS_REFRESH_TTL_MS = 5 * 60 * 1000;
-let hubBuildStatusRequest = 0;
-let hubBuildStatusLastProbeAt = 0;
-
-function hubBuildStatusRefreshDue(now = Date.now()) {
-  return !hubBuildStatusLastProbeAt
-    || now < hubBuildStatusLastProbeAt
-    || now - hubBuildStatusLastProbeAt >= HUB_BUILD_STATUS_REFRESH_TTL_MS;
-}
-
-async function refreshHubBuildStatus() {
-  const request = ++hubBuildStatusRequest;
-  if (!window.tokenMonitor.getHubBuildStatus || state.settings?.hubMode !== 'client') {
-    hubBuildStatusLastProbeAt = 0;
-    state.hubBuildStatus = null;
-    renderHubBuildStatus();
-    return;
-  }
-  hubBuildStatusLastProbeAt = Date.now();
-  const requestedUrl = String(state.settings.hubUrl || '').trim().replace(/\/$/, '');
-  try {
-    const result = await window.tokenMonitor.getHubBuildStatus();
-    const currentUrl = String(state.settings.hubUrl || '').trim().replace(/\/$/, '');
-    if (request !== hubBuildStatusRequest
-      || currentUrl !== requestedUrl
-      || (result?.hubUrl && result.hubUrl !== currentUrl)) return;
-    state.hubBuildStatus = result;
-  } catch (_) {
-    const currentUrl = String(state.settings.hubUrl || '').trim().replace(/\/$/, '');
-    if (request !== hubBuildStatusRequest || currentUrl !== requestedUrl) return;
-    state.hubBuildStatus = null;
-  }
-  renderHubBuildStatus();
-}
-
 const periodTabs = document.getElementById('periodTabs');
 const legacyPeriodTabs = Array.from(periodTabs.querySelectorAll('.tab'));
 let periodTabSignature = '';
-const shownPeriodTabs = document.getElementById('shownPeriodTabs');
-const availablePeriodTabs = document.getElementById('availablePeriodTabs');
-const resetPeriodTabs = document.getElementById('resetPeriodTabs');
-const periodTabsError = document.getElementById('periodTabsError');
-let periodOrderSaving = false;
-
-let draggedPeriod = '';
-let periodDropMarker = null;
-
-function clearPeriodDropMarker() {
-  periodDropMarker?.removeAttribute('data-period-drop');
-  periodDropMarker = null;
-}
-
-const periodTabDrag = rowDragControllerApi.createRowDragController({
-  axis: 'grid',
-  dragSort: verticalDragSortApi,
-  getList: () => shownPeriodTabs,
-  getScrollPanel: () => els.settingsPanel,
-  rowSelector: '.period-tab-chip',
-  idKey: 'period',
-  preserveScroll: preserveSettingsPanelScroll,
-  applyOrder: order => placePeriodChips(shownPeriodTabs, order),
-  previewOrderAt(x, y) {
-    const target = x === undefined ? null : document.elementFromPoint(x, y);
-    const canRemove = availablePeriodTabs.contains(target)
-      && shownPeriodOrder().length > fixedPeriodRangesApi.MIN_PERIOD_TABS;
-    if (canRemove) availablePeriodTabs.dataset.periodDrop = 'list';
-    else availablePeriodTabs.removeAttribute('data-period-drop');
-    return shownPeriodTabs.contains(target);
-  },
-  onDropOutside(event, period) {
-    const target = document.elementFromPoint(event.clientX, event.clientY);
-    if (shownPeriodTabs.contains(target)) return false;
-    const order = shownPeriodOrder();
-    if (availablePeriodTabs.contains(target) && order.length > fixedPeriodRangesApi.MIN_PERIOD_TABS) {
-      void savePeriodTabOrder(order.filter(id => id !== period), period);
-    }
-    return true;
-  },
-  mirrorOrder: () => { periodOrderSaving = true; },
-  persistOrder: (order, period) => void savePeriodTabOrder(order, period),
-  requestRender: syncPeriodTabSettings
-});
-
-function periodInsertionTarget(event) {
-  const chip = event.target.closest('.period-tab-chip');
-  if (!chip) return { chip: shownPeriodTabs, edge: 'list' };
-  const rect = chip.getBoundingClientRect();
-  return { chip, edge: event.clientX < rect.left + rect.width / 2 ? 'before' : 'after' };
-}
-
-shownPeriodTabs.addEventListener('dragover', event => {
-  clearPeriodDropMarker();
-  if (!draggedPeriod || periodOrderSaving || shownPeriodOrder().length >= fixedPeriodRangesApi.MAX_PERIOD_TABS) return;
-  event.preventDefault();
-  event.dataTransfer.dropEffect = 'move';
-  const { chip, edge } = periodInsertionTarget(event);
-  periodDropMarker = chip;
-  chip.dataset.periodDrop = edge;
-});
-shownPeriodTabs.addEventListener('dragleave', event => {
-  if (!shownPeriodTabs.contains(event.relatedTarget)) clearPeriodDropMarker();
-});
-shownPeriodTabs.addEventListener('drop', event => {
-  clearPeriodDropMarker();
-  const order = [...shownPeriodOrder()];
-  if (!draggedPeriod || periodOrderSaving || order.length >= fixedPeriodRangesApi.MAX_PERIOD_TABS) return;
-  event.preventDefault();
-  const { chip, edge } = periodInsertionTarget(event);
-  const index = edge === 'list' ? order.length : order.indexOf(chip.dataset.period) + Number(edge === 'after');
-  order.splice(index, 0, draggedPeriod);
-  void savePeriodTabOrder(order, draggedPeriod);
-});
 
 function shownPeriodOrder() {
   const custom = state.settings?.periodTabOrder;
@@ -12365,106 +10006,6 @@ function syncPeriodButtonName(button, period, { tooltip = false } = {}) {
   if (tooltip) limitWindowsView.setDetailTooltip(button, [{ full: name }], { centered: true });
   else button.setAttribute('aria-label', name);
 }
-
-function placePeriodChips(list, order) {
-  if (Array.from(list.children).every((chip, index) => chip.dataset.period === order[index])
-    && list.children.length === order.length) return;
-  const focused = document.activeElement;
-  list.append(...order.map(period => periodChips.get(period)));
-  if (list.contains(focused) && document.activeElement !== focused) focused.focus({ preventScroll: true });
-}
-
-async function savePeriodTabOrder(order, focusPeriod) {
-  periodOrderSaving = true;
-  shownPeriodTabs.setAttribute('aria-busy', 'true');
-  periodTabsError.classList.add('hidden');
-  try {
-    await saveSettings({ periodTabOrder: order });
-  } catch (_) {
-    periodTabsError.textContent = t('periodRange.tabsSaveFailed');
-    periodTabsError.classList.remove('hidden');
-  } finally {
-    periodOrderSaving = false;
-    shownPeriodTabs.removeAttribute('aria-busy');
-    const restoreFocus = document.activeElement === resetPeriodTabs;
-    preserveSettingsPanelScroll(syncPeriodTabSettings);
-    if (restoreFocus && resetPeriodTabs.hidden) periodChips.get(focusPeriod)?.focus({ preventScroll: true });
-  }
-}
-
-const periodChips = new Map(fixedPeriodRangesApi.PERIOD_TAB_OPTIONS.map(period => {
-  const chip = document.createElement('button');
-  chip.type = 'button';
-  chip.className = 'tab period-tab-chip';
-  chip.dataset.period = period;
-  chip.append(document.createElement('span'));
-  chip.addEventListener('pointerdown', event => {
-    if (!periodOrderSaving && chip.parentElement === shownPeriodTabs) {
-      chip.querySelector('.limit-detail-tooltip:popover-open')?.hidePopover();
-      periodTabDrag.startRowDrag(event, period);
-    }
-  });
-  chip.addEventListener('dragstart', event => {
-    if (periodOrderSaving || chip.parentElement !== availablePeriodTabs || chip.getAttribute('aria-disabled') === 'true') {
-      event.preventDefault();
-      return;
-    }
-    draggedPeriod = period;
-    event.dataTransfer.effectAllowed = 'move';
-    event.dataTransfer.setData('text/plain', period);
-    chip.querySelector('.limit-detail-tooltip:popover-open')?.hidePopover();
-    chip.classList.add('dragging');
-  });
-  chip.addEventListener('dragend', () => {
-    chip.classList.remove('dragging');
-    draggedPeriod = '';
-    clearPeriodDropMarker();
-    syncPeriodTabSettings();
-  });
-  chip.addEventListener('click', () => {
-    if (periodOrderSaving || draggedPeriod || periodTabDrag.isDragging() || chip.getAttribute('aria-disabled') === 'true') return;
-    const order = shownPeriodOrder();
-    const next = order.includes(period) ? order.filter(id => id !== period) : [...order, period];
-    void savePeriodTabOrder(next, period);
-  });
-  chip.addEventListener('keydown', event => {
-    if (!event.altKey || periodOrderSaving || draggedPeriod || periodTabDrag.isDragging() || chip.parentElement !== shownPeriodTabs) return;
-    const offset = event.key === 'ArrowLeft' ? -1 : event.key === 'ArrowRight' ? 1 : 0;
-    if (!offset) return;
-    event.preventDefault();
-    const order = [...shownPeriodOrder()];
-    const index = order.indexOf(period);
-    const target = index + offset;
-    if (target < 0 || target >= order.length) return;
-    order.splice(target, 0, ...order.splice(index, 1));
-    void savePeriodTabOrder(order, period);
-  });
-  return [period, chip];
-}));
-
-function syncPeriodTabSettings() {
-  if (periodOrderSaving || draggedPeriod || periodTabDrag.deferRender()) return;
-  const order = shownPeriodOrder();
-  const available = fixedPeriodRangesApi.PERIOD_TAB_OPTIONS.filter(period => !order.includes(period));
-  placePeriodChips(shownPeriodTabs, order);
-  placePeriodChips(availablePeriodTabs, available);
-  resetPeriodTabs.hidden = !state.settings.periodTabOrder?.length;
-  for (const [period, chip] of periodChips) {
-    const shown = order.includes(period);
-    const countLimit = shown ? fixedPeriodRangesApi.MIN_PERIOD_TABS : fixedPeriodRangesApi.MAX_PERIOD_TABS;
-    chip.firstElementChild.textContent = fixedPeriodRangesApi.displayLabel(period);
-    syncPeriodButtonName(chip, period, { tooltip: true });
-    chip.draggable = !shown;
-    chip.setAttribute('aria-pressed', String(shown));
-    chip.setAttribute('aria-disabled', String(order.length === countLimit));
-    if (shown) chip.setAttribute('aria-keyshortcuts', 'Alt+ArrowLeft Alt+ArrowRight');
-    else chip.removeAttribute('aria-keyshortcuts');
-  }
-}
-
-resetPeriodTabs.addEventListener('click', () => {
-  if (!periodOrderSaving && !draggedPeriod && !periodTabDrag.isDragging()) void savePeriodTabOrder([], 'today');
-});
 
 function ensureVisiblePeriod(order) {
   if (!order.includes(state.period) && setPeriod(order[0])) followOpenSessionToPeriod();
@@ -12523,337 +10064,7 @@ function applyInitialBreakdownPreference() {
   if (next !== state.breakdown) setBreakdown(next);
 }
 
-// This machine's archived sessions, counted in main from the local record. It is
-// asked again for each new snapshot while Settings shows it, one request at a
-// time; a failed count waits for the next stats. A successful Clear shows zero
-// at once and drops any count asked for before it.
-const archivedSessionCountState = { requestedId: null, value: null, pending: false, clears: 0 };
-function requestArchivedSessionCount() {
-  const snapshot = state.stats?.snapshot;
-  const current = archivedSessionCountState;
-  if (!snapshot || current.pending || current.requestedId === snapshot.id || !isSettingsSurfaceVisible()) return;
-  current.requestedId = snapshot.id;
-  current.pending = true;
-  const clears = current.clears;
-  Promise.resolve()
-    .then(() => window.tokenMonitor.getArchivedSessionCount())
-    .then((count) => {
-      if (clears !== current.clears) return;
-      current.value = Number.isFinite(count) ? count : null;
-      renderSessionUsageArchiveStatus();
-    }, (error) => console.log(`[stats] archived session count failed: ${error?.message || error}`))
-    .finally(() => {
-      current.pending = false;
-      requestArchivedSessionCount();
-    });
-}
-
-function archivedSessionCountCleared() {
-  archivedSessionCountState.clears += 1;
-  archivedSessionCountState.value = 0;
-  renderSessionUsageArchiveStatus();
-}
-
-function renderSessionUsageArchiveStatus() {
-  if (!els.sessionUsageArchiveStatus) return;
-  if (state.settings?.sessionUsageArchiveEnabled === false) {
-    els.sessionUsageArchiveStatus.textContent = t('settings.collection.sessionArchivePaused');
-    return;
-  }
-  requestArchivedSessionCount();
-  const count = archivedSessionCountState.value;
-  if (count === null) {
-    els.sessionUsageArchiveStatus.textContent = '';
-    return;
-  }
-  els.sessionUsageArchiveStatus.textContent = count > 0
-    ? t('settings.collection.sessionArchiveActiveCount', { count })
-    : t('settings.collection.sessionArchiveEmpty');
-}
-
-const HUB_DRAFT_FIELDS = [
-  ['hubUrl', 'hubUrlInput'],
-  ['secret', 'secretInput'],
-  ['deviceId', 'deviceIdInput'],
-  ['hubHostPort', 'hubPortInput']
-];
-const hubDraftDirty = Object.fromEntries(HUB_DRAFT_FIELDS.map(([field]) => [field, false]));
-const hubDraftRevisions = Object.fromEntries(HUB_DRAFT_FIELDS.map(([field]) => [field, 0]));
-let hubSaveBusy = false;
-let hubSaveInFlightRevisions = null;
-const CLIENT_CONNECTION_FIELDS = ['hubUrl', 'secret', 'deviceId'];
-let clientConnectionEditing = false;
-let clientConnectionEditRevision = 0;
-let hubSaveError = false;
-let hubProfileAdding = false;
-let hubProfileNameDraft = null;
-
-function clientConnectionHasDraft() {
-  return hubProfileAdding || hubProfileNameDraft !== null || CLIENT_CONNECTION_FIELDS.some(field => hubDraftDirty[field]);
-}
-
-function syncHubConnectionUi() {
-  if (!els.syncConnectionEditor) return;
-  const client = state.settings?.hubMode === 'client';
-  const configured = Boolean(String(state.settings?.hubUrl || '').trim());
-  const editing = clientConnectionEditing || clientConnectionHasDraft() || !configured;
-  const focusedEditor = els.syncConnectionEditor.contains(document.activeElement)
-    || els.syncDeviceSettings.contains(document.activeElement);
-  els.syncConnectionEdit.hidden = !client || editing;
-  els.syncConnectionEdit.disabled = hubSaveBusy;
-  if (client && !editing && focusedEditor && isSettingsSurfaceVisible()) {
-    els.syncConnectionEdit.focus({ preventScroll: true });
-  }
-  els.syncConnectionEditor.hidden = !client || !editing;
-  els.syncConnectionEditor.inert = !client || !editing;
-  els.syncDeviceSettings.hidden = client && !editing;
-  els.syncDeviceSettings.inert = client && !editing;
-  els.syncConnectionCancel.hidden = !client || !editing;
-  els.syncConnectionCancel.disabled = hubSaveBusy;
-  els.syncConnectionIdentity.hidden = !client || editing;
-  setHoverMarqueeText(els.syncConnectionEndpoint, syncDevicePanelApi.connectionEndpoint(state.settings?.hubUrl)
-    || t('settings.sync.savedEndpoint'));
-  els.syncUploadIntervalRow.hidden = !client;
-  els.syncUploadIntervalRow.inert = !client;
-  els.syncConnectionSaveError.hidden = !hubSaveError;
-  els.syncConnectionSaveError.textContent = hubSaveError ? t('settings.sync.saveFailed') : '';
-  syncHubProfileControls();
-}
-
-const HUB_PROFILE_ADD_VALUE = '__add__';
-
-function syncHubProfileControls() {
-  if (!els.hubProfileSelect) return;
-  const profiles = state.settings?.hubProfiles || [];
-  const activeId = state.settings?.activeHubProfileId || '';
-  const key = JSON.stringify([profiles, currentLanguage()]);
-  if (els.hubProfileSelect.dataset.profiles !== key) {
-    els.hubProfileSelect.replaceChildren();
-    for (const profile of profiles) {
-      const option = document.createElement('option');
-      option.value = profile.id;
-      option.textContent = profile.name || profile.endpoint;
-      if (profile.name && profile.name !== profile.endpoint) option.dataset.tmSelectDescription = profile.endpoint;
-      els.hubProfileSelect.append(option);
-    }
-    const add = document.createElement('option');
-    add.value = HUB_PROFILE_ADD_VALUE;
-    add.textContent = `${t('settings.sync.addHub')}…`;
-    els.hubProfileSelect.append(add);
-    els.hubProfileSelect.dataset.profiles = key;
-  }
-  els.hubProfileSelect.value = activeId;
-  const editing = clientConnectionEditing || clientConnectionHasDraft();
-  // The picker replaces the read-only status card's job of naming the Hub, so it
-  // stays out of the way while a connection is being edited or first entered.
-  els.hubProfilePicker.hidden = !profiles.length || editing;
-  // The picker already names the connection, so the status card then reports
-  // only its state instead of repeating the endpoint.
-  els.syncConnectionEndpoint.hidden = !els.hubProfilePicker.hidden;
-  els.hubProfileSelect.disabled = hubSaveBusy;
-  // Removing lives in the editor of an existing profile; the last profile is
-  // left to the sync-mode selector so the client is never left without a Hub.
-  els.hubProfileRemove.hidden = !editing || hubProfileAdding || profiles.length < 2 || !activeId;
-  els.hubProfileRemove.disabled = hubSaveBusy;
-  els.hubProfileNameInput.disabled = hubSaveBusy;
-  if (hubProfileNameDraft === null) {
-    els.hubProfileNameInput.value = profiles.find(profile => profile.id === activeId)?.name || '';
-  }
-}
-
-function beginClientConnectionEdit({ focus = false } = {}) {
-  if (state.settings?.hubMode !== 'client' || clientConnectionEditing) return;
-  if (focus) syncHubDraftFields();
-  clientConnectionEditing = true;
-  clientConnectionEditRevision += 1;
-  hubSaveError = false;
-  preserveSettingsPanelScroll(() => {
-    syncHubConnectionUi();
-    if (focus) els.hubUrlInput.focus({ preventScroll: true });
-  });
-}
-
-function cancelClientConnectionEdit() {
-  if (hubSaveBusy || state.settings?.hubMode !== 'client') return;
-  hubProfileAdding = false;
-  hubProfileNameDraft = null;
-  clientConnectionEditing = false;
-  clientConnectionEditRevision += 1;
-  hubSaveError = false;
-  for (const [field, inputId] of HUB_DRAFT_FIELDS) {
-    if (!CLIENT_CONNECTION_FIELDS.includes(field)) continue;
-    hubDraftDirty[field] = false;
-    els[inputId].value = state.settings?.[field] || '';
-  }
-  preserveSettingsPanelScroll(() => {
-    syncHubDraftFields();
-    if (!String(state.settings?.hubUrl || '').trim()) els.hubUrlInput.focus({ preventScroll: true });
-  });
-}
-
-function finishClientConnectionSave(submittedRevisions, editRevision) {
-  if (state.settings?.hubMode !== 'client' || clientConnectionEditRevision !== editRevision
-    || !String(state.settings?.hubUrl || '').trim() || clientConnectionHasDraft()
-    || CLIENT_CONNECTION_FIELDS.some(field => hubDraftRevisions[field] !== submittedRevisions[field])) return;
-  clientConnectionEditing = false;
-  preserveSettingsPanelScroll(syncHubDraftFields);
-}
-
-function hubDraftFieldIsActive(field) {
-  return field !== 'hubHostPort' || state.settings?.hubMode === 'host';
-}
-
-function syncHubDraftDirty(field) {
-  // Inactive fields stop affecting Save, but their drafts must survive mode switches.
-  if (!hubDraftFieldIsActive(field)) return;
-  const submittedRevision = hubSaveInFlightRevisions?.[field];
-  if (submittedRevision !== undefined && hubDraftRevisions[field] > submittedRevision) {
-    hubDraftDirty[field] = true;
-    return;
-  }
-  const inputId = HUB_DRAFT_FIELDS.find(([name]) => name === field)?.[1];
-  const input = inputId ? els[inputId] : null;
-  const savedValue = state.settings?.[field];
-  hubDraftDirty[field] = Boolean(input) && (
-    normalizeHubDraftValue(field, input.value, savedValue) !== normalizeHubDraftValue(field, savedValue)
-  );
-}
-
-function reconcileHubDraftDirtyState() {
-  for (const [field] of HUB_DRAFT_FIELDS) {
-    if (hubDraftDirty[field]) syncHubDraftDirty(field);
-  }
-}
-
-function markHubDraftDirty(field) {
-  const inputId = HUB_DRAFT_FIELDS.find(([name]) => name === field)?.[1];
-  const input = inputId ? els[inputId] : null;
-  if (!input) return;
-  hubDraftRevisions[field] += 1;
-  syncHubDraftDirty(field);
-  if (CLIENT_CONNECTION_FIELDS.includes(field)) beginClientConnectionEdit();
-  hubSaveError = false;
-  syncHubConnectionUi();
-  syncHubSaveButton();
-}
-
-function syncHubDraftFields() {
-  reconcileHubDraftDirtyState();
-  if (clientConnectionEditing) {
-    for (const field of CLIENT_CONNECTION_FIELDS) syncHubDraftDirty(field);
-  }
-  for (const [field, inputId] of HUB_DRAFT_FIELDS) {
-    const input = els[inputId];
-    if (!input || hubDraftDirty[field] || (clientConnectionEditing && CLIENT_CONNECTION_FIELDS.includes(field))) continue;
-    input.value = field === 'hubHostPort'
-      ? String(state.settings?.hubHostPort || 17321)
-      : state.settings?.[field] || '';
-  }
-  syncHubConnectionUi();
-  syncHubSaveButton();
-  const iconSelect = els.deviceIconInput;
-  if (iconSelect && !iconSelect.disabled) {
-    const localDevice = state.stats?.devices?.find(device => device.deviceId === state.settings?.deviceId);
-    deviceIconsApi.populateDeviceIconSelect(iconSelect, t, localDevice?.deviceKind);
-    iconSelect.value = deviceIconsApi.deviceIconKind(state.settings, { deviceId: state.settings?.deviceId, deviceKind: localDevice?.deviceKind });
-    deviceIconsApi.syncDeviceIconSelect(iconSelect);
-  }
-}
-
-// Keep this aligned with main's normalizeHubPort: dirty state must describe
-// the value settings:update will actually persist, including its fallback.
-function normalizeHubDraftPort(value, fallback = 17321) {
-  const fallbackNumber = Math.floor(Number(fallback));
-  const normalizedFallback = Number.isFinite(fallbackNumber) && fallbackNumber >= 1 && fallbackNumber <= 65535
-    ? fallbackNumber
-    : 17321;
-  const number = Math.floor(Number(value));
-  return String(Number.isFinite(number) && number >= 1 && number <= 65535 ? number : normalizedFallback);
-}
-
-function normalizeHubDraftValue(field, value, fallback) {
-  if (field === 'hubHostPort') return normalizeHubDraftPort(value, fallback);
-  if (field === 'secret') return String(value ?? '');
-  return String(value ?? '').trim();
-}
-
-function hubDraftValuesFromInputs() {
-  const values = {};
-  for (const [field, inputId] of HUB_DRAFT_FIELDS) {
-    if (field === 'hubHostPort' && state.settings?.hubMode !== 'host') continue;
-    // The client URL and secret only apply to (and are only visible in) client
-    // mode; another mode's Save must not apply a pending client draft.
-    if ((field === 'hubUrl' || field === 'secret') && state.settings?.hubMode !== 'client') continue;
-    const input = els[inputId];
-    if (!input) continue;
-    values[field] = normalizeHubDraftValue(field, input.value, state.settings?.[field]);
-  }
-  return values;
-}
-
-function hubDraftValuesFromSettings() {
-  const values = {};
-  for (const [field] of HUB_DRAFT_FIELDS) {
-    if (field === 'hubHostPort' && state.settings?.hubMode !== 'host') continue;
-    // The client URL and secret only apply to (and are only visible in) client
-    // mode; another mode's Save must not apply a pending client draft.
-    if ((field === 'hubUrl' || field === 'secret') && state.settings?.hubMode !== 'client') continue;
-    values[field] = normalizeHubDraftValue(field, state.settings?.[field]);
-  }
-  return values;
-}
-
-function hubDraftHasChanges() {
-  if (hubProfileAdding || hubProfileNameDraft !== null) return true;
-  const draft = hubDraftValuesFromInputs();
-  const saved = hubDraftValuesFromSettings();
-  return Object.keys(draft).some((field) => draft[field] !== saved[field]);
-}
-
-function syncHubSaveButton() {
-  if (!els.saveSettingsButton) return;
-  const busy = hubSaveBusy;
-  els.saveSettingsButton.disabled = busy || !hubDraftHasChanges();
-  if (busy) els.saveSettingsButton.setAttribute('aria-busy', 'true');
-  else els.saveSettingsButton.removeAttribute('aria-busy');
-}
-
-function reconcileHubDraftsAfterSave(submitted, submittedRevisions) {
-  for (const [field, inputId] of HUB_DRAFT_FIELDS) {
-    const input = els[inputId];
-    if (!input) continue;
-    if (!Object.prototype.hasOwnProperty.call(submitted, field)) continue;
-    const current = normalizeHubDraftValue(field, input.value, submitted[field]);
-    if (
-      hubDraftRevisions[field] === submittedRevisions[field]
-      && current === submitted[field]
-    ) {
-      hubDraftDirty[field] = false;
-    }
-  }
-  syncHubDraftFields();
-}
-
 let settingsDomSyncPending = false;
-// Tray-only mode already removes the Dock/taskbar entry, so the row is hidden
-// rather than dimmed while it is on: the way back is the toggle directly above
-// it, and a dead control adds nothing. Hiding is also what keeps it legible
-// below tray-only mode — the only arrangement where this row would sit under
-// that toggle's indented note is one where it is not on screen at all. The
-// checked state is kept in settings so the preference survives the excursion.
-function syncHideAppIconControl(showTrayIcon, trayMode) {
-  if (!els.hideAppIconInput) return;
-  // Windows drops the entry through setSkipTaskbar() and macOS through the
-  // accessory activation policy. Electron exposes neither on Linux — the
-  // toggle would save and change nothing — so the row is not offered there,
-  // and starts hidden until appInfo says which platform this is.
-  const platform = state.appInfo?.platform;
-  const supported = platform === 'win32' || platform === 'darwin';
-  const applies = supported && showTrayIcon && !trayMode;
-  els.hideAppIconInput.checked = applies && state.settings.hideAppIcon === true;
-  els.hideAppIconRow?.classList.toggle('hidden', !applies);
-  els.hideAppIconOptions?.classList.toggle('hidden', !els.hideAppIconInput.checked);
-}
 
 const settingResetRows = [];
 
@@ -12908,31 +10119,13 @@ function setupSettingResets() {
     const title = heading.querySelector('.settings-item-title');
     let read = () => state.settings[key];
     let save = value => saveSettings({ [key]: value });
-    if (key === 'edgeDockSide') {
-      read = () => Number.isFinite(state.settings.edgeDockFloatingX) ? 'floating' : state.settings.edgeDockSide;
-    }
-    if (key === 'periodMonthMode') save = saveDefaultUsageRange;
-    if (key === 'liveTokenRateScope') save = saveLiveTokenRateScope;
-    if (key === 'limitsRefresh') {
-      read = () => els.limitsRefreshInput.value;
-      save = saveLimitsRefresh;
-    }
+
     settingResetRows.push(createSettingReset(row, heading, title, defaults[key], read, save));
   }
 }
 
 function syncSettingResets() {
   for (const sync of settingResetRows) sync();
-}
-
-function addRenderedSettingReset(row, heading, title, key, itemId) {
-  const defaults = state.appInfo?.resettableSettingsDefaults;
-  const defaultValue = itemId === undefined ? defaults?.[key] : defaults?.[key]?.[itemId];
-  if (defaultValue === undefined) return;
-  heading.dataset.inspectorReset = itemId === undefined ? key : `${key}:${itemId}`;
-  const read = () => itemId === undefined ? state.settings[key] : state.settings[key]?.[itemId];
-  const save = value => saveSettings({ [key]: itemId === undefined ? value : { [itemId]: value } });
-  createSettingReset(row, heading, title, defaultValue, read, save)();
 }
 
 function syncSettingsForm() {
@@ -12946,129 +10139,16 @@ function syncSettingsForm() {
     return;
   }
   settingsDomSyncPending = false;
-  setupLimitAccountPanels();
+
   applyInitialBreakdownPreference();
   applyVisibleSettingsAppearance();
-  // Drives the header pin button as well as the Settings select, so it has to run
-  // whenever the window is on screen — the pin button is reachable, and changes,
-  // while the Settings panel is closed.
-  syncWindowBehaviorControls();
-  if (!isSettingsSurfaceVisible()) return;
-  syncHubModeUi();
-  if (els.languageInput) els.languageInput.value = currentLanguage();
-  if (els.periodMonthModeInput) {
-    els.periodMonthModeInput.value = fixedPeriodRangesApi.normalizeMonthMode(state.settings?.periodMonthMode);
-    els.periodMonthModeInput.closest('.period-default-setting').classList.toggle('hidden', Boolean(state.settings.periodTabOrder?.length));
-  }
-  syncPeriodTabSettings();
-  if (els.currencyInput) els.currencyInput.value = currentCurrency();
-  syncCurrencyRateControls();
-  syncNetworkProxyControls();
-  syncHubDraftFields();
-  els.limitsRefreshInput.value = state.settings.limitsRefreshMode === 'adaptive'
-    ? 'adaptive'
-    : String(LIMIT_REFRESH_OPTIONS.includes(Number(state.settings.limitsRefreshMs)) ? state.settings.limitsRefreshMs : 300000);
-  els.showLimitSourceInput.checked = Boolean(state.settings.showLimitSource);
-  els.maskLimitAccountEmailsInput.checked = Boolean(state.settings.maskLimitAccountEmails);
-  renderSubscriptionSettings();
-  const showLimitUsed = state.settings.showLimitUsed ? 'used' : 'remaining';
-  for (const input of els.showLimitUsedInputs || []) input.checked = input.value === showLimitUsed;
-  if (els.syncUploadIntervalInput) {
-    const value = Number(state.settings.syncUploadIntervalMs);
-    const allowed = Array.from(els.syncUploadIntervalInput.options, (option) => Number(option.value));
-    els.syncUploadIntervalInput.value = String(allowed.includes(value) ? value : 0);
-  }
-  if (els.collectionCadenceInput) {
-    const value = Number(state.settings.collectionIntervalMs);
-    const allowed = [300000, 900000, 1800000];
-    els.collectionCadenceInput.value = state.settings.collectionMode === 'smart'
-      ? 'smart'
-      : state.settings.collectionMode === 'interval'
-        ? String(allowed.includes(value) ? value : 300000)
-        : 'live';
-  }
-  if (els.trendCollectionInput) {
-    const enabled = state.settings.historyEnabled !== false;
-    els.trendCollectionInput.checked = enabled;
-    els.trendIntervalRow.classList.toggle('hidden', !enabled);
-    const value = String(state.settings.historyIntervalMs);
-    els.trendIntervalSelect.value = value;
-    if (!els.trendIntervalSelect.value) els.trendIntervalSelect.value = '900000';
-    for (const option of els.trendIntervalSelect.options) {
-      option.textContent = t('settings.collection.trendIntervalMinutes', { n: Number(option.value) / 60000 });
-    }
-  }
-  if (els.wslScanInput) els.wslScanInput.checked = state.settings.wslScanEnabled === true;
-  if (els.sessionUsageArchiveInput) els.sessionUsageArchiveInput.checked = state.settings.sessionUsageArchiveEnabled !== false;
-  renderAutomaticAppUpdateControl();
-  renderSessionUsageArchiveStatus();
-  const exportAutoOn = Boolean(state.settings.exportAutoEnabled);
-  const exportDir = state.settings.exportDir || '';
-  if (els.exportAutoInput) els.exportAutoInput.checked = exportAutoOn;
-  if (els.exportAutoDetails) els.exportAutoDetails.classList.toggle('hidden', !exportAutoOn);
-  if (els.exportIntervalInput) els.exportIntervalInput.value = String(state.settings.exportIntervalMs || 60000);
-  if (els.exportDirLabel) els.exportDirLabel.textContent = exportDir || t('settings.export.noFolder');
-  if (els.exportAutoStatus) {
-    const exportActive = exportAutoOn && Boolean(exportDir);
-    els.exportAutoStatus.classList.toggle('hidden', !exportAutoOn);
-    els.exportAutoStatus.classList.toggle('is-active', exportActive);
-    els.exportAutoStatus.textContent = exportActive
-      ? t('settings.export.statusActive')
-      : t('settings.export.statusNeedsFolder');
-  }
-  renderWslPanel();
-  const systemGlass = state.settings.systemGlass === false ? 'off' : 'system';
-  for (const input of els.systemGlassInputs || []) input.checked = input.value === systemGlass;
-  if (els.windowsBackdropInput) els.windowsBackdropInput.value = windowsGlassApi.normalizeWindowsBackdropMode(state.settings.windowsBackdrop);
-  if (els.macBackdropInput) els.macBackdropInput.value = macBackdropApi.normalizeMacBackdropMode(state.settings.macBackdrop);
-  const reduceMotion = motionPreferenceApi.normalize(state.settings.reduceMotion);
-  for (const input of els.reduceMotionInputs || []) input.checked = input.value === reduceMotion;
-  els.liveDotInput.checked = state.settings.showLiveDot !== false;
-  els.toolIconsInput.checked = state.settings.showToolIcons !== false;
-  els.titleIconInput.checked = state.settings.titleIconOnly === true;
-  if (els.tokenNumberAnimationInput) {
-    els.tokenNumberAnimationInput.value = tokenNumberAnimationApi.normalize(state.settings.tokenNumberAnimation);
-  }
-  els.showCompactTotalTokensInput.checked = state.settings.showCompactTotalTokens === true;
-  if (els.detailTokensUseCompactUnitsInput) {
-    els.detailTokensUseCompactUnitsInput.checked = state.settings.detailTokensUseCompactUnits === true;
-  }
+
   els.showLiveTokenRateInput.checked = state.settings.showLiveTokenRate === true;
-  if (els.liveTokenRateScopeInput) {
-    els.liveTokenRateScopeInput.value = state.settings.liveTokenRateScope === 'device' ? 'device' : 'all';
-  }
-  const liveRateHasScope = state.settings.showLiveTokenRate === true
-    && tokenRateApi.isSharedSyncMode(state.settings.hubMode);
-  els.liveTokenRateScopeRow?.classList.toggle('hidden', !liveRateHasScope);
+
   if (els.compactTokenUnitsInput) {
     els.compactTokenUnitsInput.value = state.settings.compactTokenUnits === 'localized' ? 'localized' : 'western';
   }
-  syncFontSettingsControls();
-  els.compactTokenUnitsRow?.classList.toggle(
-    'hidden',
-    !supportsLocalizedCompactTokenUnits(currentLocale())
-  );
-  els.swapSettingsRefreshInput.checked = state.settings.settingsInTitlebar === true;
-  if (els.discordRpcInput) els.discordRpcInput.checked = false;
-  els.floatingBubbleInput.checked = state.settings.floatingBubbleEnabled === true;
-  const floatingBubbleTrigger = state.settings.floatingBubbleTrigger === 'hover' ? 'hover' : 'click';
-  for (const input of els.floatingBubbleTriggerInputs || []) input.checked = input.value === floatingBubbleTrigger;
-  if (els.floatingBubbleContentInput) els.floatingBubbleContentInput.value = normalizeTrayContentValue(state.settings.floatingBubbleContent);
-  els.floatingBubbleOptions?.classList.toggle('hidden', state.settings.floatingBubbleEnabled !== true);
-  syncDockControls();
-  const showTrayIcon = state.settings.showTrayIcon !== false;
-  if (els.showTrayIconInput) els.showTrayIconInput.checked = showTrayIcon;
-  els.trayModeInput.disabled = !showTrayIcon;
-  els.trayModeInput.checked = showTrayIcon && Boolean(state.settings.trayMode);
-  syncHideAppIconControl(showTrayIcon, els.trayModeInput.checked);
-  els.trayContentInput.value = ['tokens', 'cost', 'both', 'tokensMonth', 'costMonth', 'bothMonth', 'tokensAll', 'costAll', 'bothAll', 'limitsAllSessions', 'liveTokenRate', 'bars', 'barsSession', 'barsWeekly', 'barsAllSessions', 'icon', 'custom'].includes(state.settings.trayContent) ? state.settings.trayContent : 'tokens';
-  els.trayContentInput.disabled = false;
-  els.showTrayProviderBadgeInput.checked = state.settings.showTrayProviderBadge === true;
-  els.showTrayProviderBadgeInput.disabled = false;
-  els.trayIconOptions?.classList.toggle('hidden', !showTrayIcon);
-  els.trayOptions?.classList.toggle('hidden', !showTrayIcon || !state.settings.trayMode);
-  refreshTrayComposers();
-  syncWindowShortcutStatus();
+
   if (els.startAtLoginInput) {
     els.startAtLoginInput.disabled = !state.appInfo?.loginItemSupported;
     els.startAtLoginInput.checked = Boolean(state.settings.startAtLogin && state.appInfo?.loginItemSupported);
@@ -13078,41 +10158,7 @@ function syncSettingsForm() {
       ? 'settings.startup.launchAtSignIn'
       : 'settings.startup.available');
   }
-  els.glassInput.value = String(state.settings.glassOpacity ?? 35);
-  for (const [key, mode] of nativeGlassTintSettings) {
-    if (els[`${key}Input`]) els[`${key}Input`].value = String(macBackdropApi.normalizeLiquidGlassTint(state.settings[key], mode));
-  }
-  els.blurInput.value = String(state.settings.glassBlur ?? 0);
-  if (els.backgroundImageOpacityInput) els.backgroundImageOpacityInput.value = String(state.settings.backgroundImageOpacity ?? defaultAppearance.backgroundImageOpacity);
-  els.zoomInput.value = String(Math.round((Number(state.settings.zoomFactor) || 1) * 100));
-  syncSliderRows();
-  renderAntigravityStatus();
-  renderWorkbuddyStatus();
-  renderMimoStatus();
-  renderViewPreferences();
-  renderToolPreferences();
-  renderLimitProviderCheckboxes();
-  renderExternalProviderStatus('volcengine');
-  renderExternalProviderStatus('kimi');
-  for (const form of state.settings?.limitAccountForms || []) {
-    if (limitProviderAccountGroup(form.id)) renderExternalProviderStatus(form.id);
-  }
-  renderSettingsSummaries();
-  renderOpenCodeProfiles();
-  renderMinimaxApiKeys();
-  renderThirdPartyProfiles();
-  buildAppearanceColorControls();
-  renderTokscaleStatus();
-  renderSettingsAppUpdateRow();
-  renderCodexAccounts();
-  renderCustomPricing();
-  const modelAliasGrouping = state.settings?.modelAliasGrouping || 'off';
-  for (const input of document.querySelectorAll('input[name="modelAliasGrouping"]')) {
-    input.checked = input.value === modelAliasGrouping;
-  }
-  modelAliasForm?.syncSettings();
-  renderCursorStatus();
-  displaySettings?.sync();
+
   syncSettingResets();
 }
 
@@ -13121,29 +10167,6 @@ function applyVisibleSettingsAppearance() {
   syncPeriodTabs();
   applyVendorColorOverrides(state.settings.vendorColors);
   applyAppearanceSettings(state.settings);
-}
-
-function enabledClientSet() {
-  return new Set(String(state.settings.clients || '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean));
-}
-
-function hiddenClientSet() {
-  return new Set(clientDisplayPreferencesApi.normalizeHiddenClients(state.settings?.hiddenClients, KNOWN_CLIENTS).split(',').filter(Boolean));
-}
-
-function hiddenViewSet() {
-  return new Set(viewDisplayPreferencesApi.normalizeHiddenViews(state.settings?.hiddenViews, VIEW_DISPLAY_OPTIONS).split(',').filter(Boolean));
-}
-
-// Views the user cannot reach because the feature behind them is switched off.
-// The settings rows, the summary count and the last-visible-view guard all read
-// this one list so they cannot disagree about what is on screen.
-function disabledViewIds() {
-  const ids = [];
-  if (state.settings?.historyEnabled === false) ids.push('trends');
-  if (state.settings?.projectsEnabled === false) ids.push('project');
-  if (!limitViewAvailable()) ids.push('limits');
-  return ids;
 }
 
 function hiddenHomeModuleSet() {
@@ -13155,2806 +10178,8 @@ function hiddenHomeLimitProviderSet() {
   return new Set(hidden);
 }
 
-function homeLimitProviderOrderValue() {
-  return state.settings?.homeLimitProviderOrder || state.settings?.limitProviderOrder;
-}
-
 function viewLabel(view) {
   return t(view.labelKey || `views.${view.id}`);
-}
-
-function pinnedClientSet() {
-  return new Set(clientDisplayPreferencesApi.normalizePinnedClients(state.settings?.pinnedClients, KNOWN_CLIENTS).split(',').filter(Boolean));
-}
-
-function preferenceListForKind(kind) {
-  if (kind === 'client') return els.clientDisplayList;
-  if (kind === 'view') return els.viewDisplayList;
-  if (kind === 'statusProvider') return document.getElementById('serviceProviderList');
-  if (kind === 'homeModule') return document.getElementById('homeSettingsList');
-  if (kind === 'homeLimitProvider') return document.getElementById('homeLimitProviderList');
-  return els.limitProviderCheckboxes;
-}
-
-function preferenceItemAttribute(kind) {
-  if (kind === 'client') return 'client';
-  if (kind === 'view') return 'view';
-  if (kind === 'statusProvider') return 'statusProvider';
-  if (kind === 'homeModule') return 'homeModule';
-  if (kind === 'homeLimitProvider') return 'homeLimitProvider';
-  return 'provider';
-}
-
-function preferenceRows(kind) {
-  const list = preferenceListForKind(kind);
-  const selector = kind === 'client'
-    ? ':scope > .tool-preference-row[data-client]'
-    : kind === 'view'
-      ? '.view-preference-row[data-view]'
-      : kind === 'statusProvider'
-        ? '.status-provider-row[data-status-provider]'
-        : kind === 'homeModule'
-          ? '.home-module-preference-row[data-home-module]'
-          : kind === 'homeLimitProvider'
-            ? '.home-limit-provider-row[data-home-limit-provider]'
-            : ':scope > .limit-provider-row[data-provider]';
-  return Array.from(list?.querySelectorAll(selector) || []);
-}
-
-function applyPreferenceOrder(kind, order) {
-  const list = preferenceListForKind(kind);
-  if (!list) return;
-  const attr = preferenceItemAttribute(kind);
-  const rowsById = new Map(preferenceRows(kind).map((row) => [row.dataset[attr], row]));
-  // Grouped lists keep their ordered rows above the collapsed group.
-  const tail = list.querySelector(':scope > .settings-list-group-toggle, :scope > .settings-list-group');
-  for (const id of order || []) {
-    const row = rowsById.get(id);
-    if (!row) continue;
-    list.insertBefore(row, tail);
-    const companionId = kind === 'homeModule' ? HOME_MODULE_SUBGROUPS[id]?.[1] : '';
-    const companion = companionId ? document.getElementById(companionId) : null;
-    if (companion) list.appendChild(companion);
-  }
-}
-
-function createPreferenceOrderHandle({ kind, id, label, count }) {
-  const handle = document.createElement('button');
-  handle.type = 'button';
-  handle.className = 'preference-order-handle';
-  handle.dataset.preferenceOrderHandle = kind;
-  const titleKey = kind === 'view'
-    ? 'settings.views.reorderView'
-    : kind === 'statusProvider'
-      ? 'serviceStatus.reorderProvider'
-      : kind === 'homeModule'
-        ? 'settings.home.reorderModule'
-        : 'settings.home.reorderProvider';
-  handle.setAttribute('aria-label', t(titleKey, { name: label }));
-  handle.setAttribute('aria-keyshortcuts', 'ArrowUp ArrowDown Home End');
-  handle.disabled = count <= 1;
-  // Main-screen lists keep the handle as both the visible reorder affordance
-  // and the only pointer/keyboard entry point. The row listener below still
-  // delegates the gesture to the shared controller.
-  handle.addEventListener('keydown', (event) => onPreferenceOrderKeydown(event, kind, id));
-  return handle;
-}
-
-const HOME_MODULE_SUBGROUPS = {
-  limits: ['homeLimitSettingsExpanded', 'homeLimitProviderContainer'],
-  trends: ['homeActivitySettingsExpanded', 'homeActivitySettingsContainer'],
-  tool: ['homeToolSettingsExpanded', 'homeToolSettingsContainer'],
-  model: ['homeModelSettingsExpanded', 'homeModelSettingsContainer'],
-  session: ['homeSessionSettingsExpanded', 'homeSessionSettingsContainer'],
-  device: ['homeDeviceSettingsExpanded', 'homeDeviceSettingsContainer']
-};
-
-function expandedPreferenceSubgroups(definitions) {
-  return Object.entries(definitions)
-    .filter(([, [stateKey]]) => Boolean(state[stateKey]))
-    .map(([id]) => id)
-    .join(',');
-}
-
-function setPreferenceSubgroupsExpanded(definitions, rowSelector, value) {
-  const expanded = new Set(String(value || '').split(',').filter(Boolean));
-  const dataKey = rowSelector === '.view-preference-row' ? 'view' : 'homeModule';
-  for (const [id, [stateKey, containerId]] of Object.entries(definitions)) {
-    const open = expanded.has(id);
-    state[stateKey] = open;
-    const row = Array.from(document.querySelectorAll(rowSelector)).find((candidate) => candidate.dataset[dataKey] === id);
-    const toggle = row?.querySelector('.view-subgroup-toggle, .home-module-disclosure');
-    toggle?.classList.toggle('is-expanded', open);
-    toggle?.setAttribute('aria-expanded', String(open));
-    const container = document.getElementById(containerId);
-    if (container) {
-      container.inert = !open;
-      container.classList.toggle('hidden', !open);
-    }
-  }
-}
-
-function togglePreferenceSubgroup(definitions, rowSelector, id) {
-  const expanded = new Set(expandedPreferenceSubgroups(definitions).split(',').filter(Boolean));
-  if (expanded.has(id)) expanded.delete(id);
-  else expanded.add(id);
-  setPreferenceSubgroupsExpanded(definitions, rowSelector, Array.from(expanded).join(','));
-}
-
-function setHomeModulePreferenceExpanded(value) {
-  setPreferenceSubgroupsExpanded(HOME_MODULE_SUBGROUPS, '.home-module-preference-row', value);
-}
-
-// Main-screen rows retain their six-dot handle as the only drag surface while
-// using the same thresholded controller as Collection and AI Tool Limits.
-// Visibility/configuration controls and nested panels keep their own gestures.
-const MAIN_PREFERENCE_DRAG_EXCLUDED = 'button:not(.preference-order-handle), input, select, textarea, a, label, .accordion-animated-container';
-
-function createMainPreferenceRowDrag({ kind, rowSelector, idKey, settingKey, getExpanded, setExpanded }) {
-  return rowDragControllerApi.createRowDragController({
-    dragSort: verticalDragSortApi,
-    getList: () => preferenceListForKind(kind),
-    getScrollPanel: () => els.settingsPanel,
-    rowSelector,
-    idKey,
-    dragExcluded: MAIN_PREFERENCE_DRAG_EXCLUDED,
-    dragStartSelector: '.preference-order-handle',
-    getExpanded,
-    setExpanded,
-    applyOrder: (order) => applyPreferenceOrder(kind, order),
-    preserveScroll: preserveSettingsPanelScroll,
-    mirrorOrder: (order) => {
-      // Inactive plugin placements are absent from the rendered Home rows.
-      // Refill only visible slots so a drag cannot silently remove a placement.
-      let merged = order;
-      // Hidden views are not rendered in the ordered list but keep their slots.
-      if (kind === 'view') {
-        const { order: savedOrder, shown } = shownViewDisplayOrder();
-        merged = settingsListFilterApi.mergeSubsetOrder(savedOrder, order.filter((id) => shown.includes(id)));
-      }
-      if (kind === 'homeModule') {
-        const visible = new Set(order);
-        let index = 0;
-        merged = homeModulePreferencesApi.normalizeHomeModuleOrder(state.settings?.homeModuleOrder, HOME_MODULE_OPTIONS)
-          .map((id) => visible.has(id) ? order[index++] : id);
-      }
-      const value = merged.join(',');
-      state.settings = { ...state.settings, [settingKey]: value };
-      return value;
-    },
-    persistOrder: (_order, _id, value) => void saveSettings({ [settingKey]: value }),
-    requestRender: () => renderViewPreferences()
-  });
-}
-
-const viewPreferenceRowDrag = createMainPreferenceRowDrag({
-  kind: 'view',
-  rowSelector: '.view-preference-row[data-view]',
-  idKey: 'view',
-  settingKey: 'viewDisplayOrder'
-});
-
-const homeModulePreferenceRowDrag = createMainPreferenceRowDrag({
-  kind: 'homeModule',
-  rowSelector: '.home-module-preference-row[data-home-module]',
-  idKey: 'homeModule',
-  settingKey: 'homeModuleOrder',
-  getExpanded: () => expandedPreferenceSubgroups(HOME_MODULE_SUBGROUPS),
-  setExpanded: setHomeModulePreferenceExpanded
-});
-
-const homeLimitProviderRowDrag = createMainPreferenceRowDrag({
-  kind: 'homeLimitProvider',
-  rowSelector: '.home-limit-provider-row[data-home-limit-provider]',
-  idKey: 'homeLimitProvider',
-  settingKey: 'homeLimitProviderOrder'
-});
-
-const statusProviderRowDrag = createMainPreferenceRowDrag({
-  kind: 'statusProvider',
-  rowSelector: '.status-provider-row[data-status-provider]',
-  idKey: 'statusProvider',
-  settingKey: 'serviceProviderDisplayOrder'
-});
-
-function deferMainPreferenceRender() {
-  return [viewPreferenceRowDrag, homeModulePreferenceRowDrag, homeLimitProviderRowDrag, statusProviderRowDrag]
-    .some((controller) => controller.deferRender());
-}
-
-// The limit provider list drags from the whole row instead of a handle. The
-// gesture itself is generic and lives in `rowDragController.js`; what stays
-// here is the wiring to this list's DOM, ordering setting, and accordion.
-//
-// The checkbox, nested controls, and options panel own their clicks. The main
-// disclosure button is deliberately the drag surface too: below the threshold
-// it clicks, above it the drag suppresses that click.
-const LIMIT_PROVIDER_DRAG_EXCLUDED = 'button:not(.limit-provider-main), input, select, textarea, a, .accordion-animated-container';
-
-const limitProviderRowDrag = rowDragControllerApi.createRowDragController({
-  dragSort: verticalDragSortApi,
-  getList: () => els.limitProviderCheckboxes,
-  getScrollPanel: () => els.settingsPanel,
-  // Direct children only: disabled providers sit in their own group below.
-  rowSelector: ':scope > .limit-provider-row[data-provider]',
-  idKey: 'provider',
-  dragExcluded: LIMIT_PROVIDER_DRAG_EXCLUDED,
-  getExpanded: () => state.limitProviderSettingsExpanded,
-  setExpanded: setLimitProviderSettingsExpanded,
-  applyOrder: (order) => applyPreferenceOrder('provider', order),
-  preserveScroll: preserveSettingsPanelScroll,
-  mirrorOrder: (order) => {
-    const value = limitProviderOrderWithEnabled(order);
-    state.settings = { ...state.settings, limitProviderOrder: value };
-    return value;
-  },
-  // Saved directly because the controller has already mirrored the order into
-  // local state before a deferred repaint can run.
-  persistOrder: (_order, _id, value) => void saveSettings({ limitProviderOrder: value }),
-  requestRender: () => renderLimitProviderCheckboxes()
-});
-
-// Main Screen settings are a master-detail pair. The nav lists the views in
-// switcher order, with views kept out of the switcher in their own group below;
-// the inspector beside it holds the selected view's settings. The selection is
-// UI state for this visit: opening the panel starts on Home.
-const MAIN_VIEW_SETTINGS = {
-  home: renderHomeSettingsList,
-  limits: renderLimitsViewSettingsList,
-  model: renderModelViewSettingsList,
-  project: renderProjectSettingsList,
-  session: renderSessionSettingsList,
-  status: renderServiceProviderList
-};
-
-function onMainViewVisibilityToggle(id) {
-  if (id === 'project') return onProjectVisibilityToggle();
-  return onViewVisibilityToggle(id);
-}
-
-function selectMainSettingsView(id) {
-  if (state.mainSettingsView !== id || state.homeLimitProvidersOpen) {
-    state.mainSettingsView = id;
-    state.homeLimitProvidersOpen = false;
-    renderViewPreferences();
-  }
-  els.settingsPanel?.querySelector(`.main-view-tab[data-view="${id}"]`)?.focus({ preventScroll: true });
-}
-
-function createMainViewRow(view, { selected, disabled, orderable, count }) {
-  const id = view.id;
-  const label = viewLabel(view);
-  const row = document.createElement('div');
-  row.className = 'view-preference-row';
-  row.dataset.view = id;
-  row.classList.toggle('is-current', selected);
-  row.classList.toggle('is-hidden', !orderable);
-  row.classList.toggle('is-disabled', disabled);
-  const tab = document.createElement('button');
-  tab.type = 'button';
-  tab.className = 'main-view-tab';
-  tab.dataset.view = id;
-  tab.setAttribute('aria-controls', 'mainViewInspector');
-  if (selected) tab.setAttribute('aria-current', 'true');
-  const name = document.createElement('span');
-  name.className = 'tool-preference-name';
-  name.textContent = label;
-  tab.append(viewSwitcherIcon(id), name);
-  tab.addEventListener('click', () => selectMainSettingsView(id));
-  row.append(tab);
-  if (orderable) {
-    row.append(createPreferenceOrderHandle({ kind: 'view', id, label, count }));
-    row.addEventListener('pointerdown', (event) => viewPreferenceRowDrag.startRowDrag(event, id));
-  } else if (!disabled || id === 'project') {
-    const add = document.createElement('button');
-    add.type = 'button';
-    add.className = 'main-view-add';
-    add.setAttribute('aria-label', t('settings.views.showView', { name: label }));
-    add.addEventListener('click', () => void onMainViewVisibilityToggle(id));
-    row.append(add);
-  }
-  return row;
-}
-
-function renderViewPreferences() {
-  if (!els.viewDisplayList) return;
-  // Every list under Main Screen shares this render path. A settings or stats
-  // repaint during a drag is held until the controller lands or aborts.
-  if (deferMainPreferenceRender()) return;
-  const disabled = new Set(disabledViewIds());
-  const views = viewDisplayPreferencesApi.orderedViews(VIEW_DISPLAY_OPTIONS, effectiveViewDisplayOrderValue());
-  const hasCustomOrder = viewDisplayPreferencesApi.hasCustomViewDisplayOrder(state.settings?.viewDisplayOrder);
-  if (els.resetViewDisplayOrderButton) els.resetViewDisplayOrderButton.disabled = !hasCustomOrder;
-  const shownIds = new Set(shownViewDisplayOrder().shown);
-  if (!views.some(({ id }) => id === state.mainSettingsView)) state.mainSettingsView = 'home';
-  const shown = views.filter(({ id }) => shownIds.has(id));
-  const off = views.filter(({ id }) => !shownIds.has(id));
-  const row = (view, orderable) => createMainViewRow(view, {
-    selected: view.id === state.mainSettingsView,
-    disabled: disabled.has(view.id),
-    orderable,
-    count: shown.length
-  });
-  // Only the switcher's own views reorder; the saved order still covers the
-  // hidden ones, so a view shown again returns to its slot.
-  const focusedView = document.activeElement?.matches('[data-preference-order-handle="view"]')
-    ? document.activeElement.closest('.view-preference-row')?.dataset.view : null;
-  els.viewDisplayList.replaceChildren(...shown.map((view) => row(view, true)));
-  els.hiddenViewList?.replaceChildren(...off.map((view) => row(view, false)));
-  if (els.hiddenViewGroup) els.hiddenViewGroup.hidden = off.length === 0;
-  const selected = views.find(({ id }) => id === state.mainSettingsView);
-  const selectedOff = !shownIds.has(selected.id);
-  renderMainViewInspector(selected, { off: selectedOff, lastVisible: !selectedOff && shown.length === 1,
-    unavailable: disabled.has(selected.id) && (selected.id === 'limits' || selected.id === 'trends') });
-  if (focusedView && document.activeElement === document.body) {
-    els.viewDisplayList.querySelector(`[data-view="${focusedView}"] .preference-order-handle`)?.focus({ preventScroll: true });
-  }
-}
-
-function renderMainViewInspector(view, { off, lastVisible, unavailable }) {
-  const inspector = els.mainViewInspector;
-  if (!inspector) return;
-  const focusedReset = document.activeElement?.matches('.settings-reset-button')
-    ? document.activeElement.parentElement.dataset.inspectorReset
-    : undefined;
-  inspector.classList.toggle('is-subpage', view.id === 'home' && Boolean(state.homeLimitProvidersOpen));
-  if (view.id === 'home' && state.homeLimitProvidersOpen) {
-    inspector.removeAttribute('aria-labelledby');
-    inspector.replaceChildren(renderHomeLimitProviderList());
-    return;
-  }
-  const header = document.createElement('div');
-  header.className = 'main-view-header';
-  const badge = document.createElement('span');
-  badge.className = 'main-view-badge';
-  badge.append(viewSwitcherIcon(view.id));
-  const heading = document.createElement('div');
-  heading.className = 'main-view-heading';
-  const title = document.createElement('strong');
-  title.id = 'mainViewInspectorTitle';
-  title.textContent = viewLabel(view);
-  heading.append(title);
-  // The switch sits in the header: it acts on the whole view, and the
-  // subtitle carries its state or, when it is locked, the reason.
-  const status = unavailable ? t(view.id === 'trends' ? 'home.historyDisabled' : 'settings.views.limitsUnavailable')
-    : lastVisible ? t('settings.views.lastVisible')
-      : off ? t('settings.views.hiddenGroup') : '';
-  const visibilityInput = document.createElement('input');
-  visibilityInput.type = 'checkbox';
-  visibilityInput.className = 'settings-switch';
-  visibilityInput.setAttribute('aria-label', t('settings.views.showInSwitcher'));
-  visibilityInput.checked = !off;
-  visibilityInput.disabled = lastVisible || unavailable;
-  visibilityInput.addEventListener('change', () => void onMainViewVisibilityToggle(view.id));
-  if (status) {
-    const subtitle = document.createElement('span');
-    subtitle.id = 'mainViewInspectorStatus';
-    subtitle.className = 'main-view-subtitle';
-    subtitle.textContent = status;
-    heading.append(subtitle);
-    visibilityInput.setAttribute('aria-describedby', subtitle.id);
-  }
-  header.append(badge, heading, visibilityInput);
-  inspector.setAttribute('aria-labelledby', title.id);
-  inspector.replaceChildren(header);
-  if (view.id === 'trends' && unavailable) {
-    const link = document.createElement('button');
-    link.type = 'button';
-    link.className = 'main-view-link';
-    link.textContent = t('settings.collection.usageCollection');
-    link.addEventListener('click', openTrendCollectionSettings);
-    inspector.append(link);
-  }
-  const settings = MAIN_VIEW_SETTINGS[view.id];
-  if (settings) inspector.append(settings());
-  if (focusedReset && document.activeElement === document.body) {
-    const heading = inspector.querySelector(`[data-inspector-reset="${CSS.escape(focusedReset)}"]`);
-    const row = heading?.closest('.settings-item, .home-limit-status-setting') || heading?.parentElement;
-    const target = heading?.querySelector('.settings-reset-button:not([hidden])')
-      || (row && settingResetControl(row));
-    target?.focus({ preventScroll: true });
-  }
-}
-
-function homeLimitProviders() {
-  const enabled = enabledLimitProviderSet();
-  return limitProviderOrderApi
-    .orderedLimitProviders(desktopLimitProviders(), homeLimitProviderOrderValue())
-    .filter(({ id }) => enabled.has(id));
-}
-
-function setHomeLimitProvidersOpen(open) {
-  state.homeLimitProvidersOpen = open;
-  renderViewPreferences();
-  const target = open ? '.main-view-back' : '.home-limit-providers-link';
-  els.mainViewInspector?.querySelector(target)?.focus();
-}
-
-// The Home limits module's own options. Its provider list is long enough to
-// get a page of its own inside the inspector, reached from the last row.
-function renderHomeLimitSettings() {
-  const wrap = document.createElement('div');
-  wrap.className = 'settings-nested-list home-limit-settings';
-  const displayRow = document.createElement('div');
-  displayRow.className = 'settings-item home-limit-display-setting';
-  const displayText = document.createElement('span');
-  displayText.className = 'settings-item-text';
-  const displayTitle = document.createElement('span');
-  displayTitle.className = 'settings-item-title';
-  displayTitle.textContent = t('settings.home.limitDisplayMode');
-  displayText.append(displayTitle);
-  const displayInput = document.createElement('select');
-  // `default` follows the recommended layout; `rows` joins this list once a
-  // newer layout replaces it as the recommendation.
-  for (const mode of ['default', 'text', 'bars']) {
-    const option = document.createElement('option');
-    option.value = mode;
-    option.textContent = t(`settings.home.limitDisplayMode.${mode}`);
-    displayInput.append(option);
-  }
-  const storedDisplayMode = homeModulePreferencesApi.normalizeHomeLimitDisplayMode(state.settings?.homeLimitDisplayMode);
-  // `rows` is not offered while it is the recommendation, so Default stands for it.
-  displayInput.value = storedDisplayMode === 'rows' ? 'default' : storedDisplayMode;
-  displayInput.addEventListener('change', () => void saveSettings({ homeLimitDisplayMode: displayInput.value }));
-  displayInput.setAttribute('aria-label', displayTitle.textContent);
-  displayRow.append(displayText, displayInput);
-  addRenderedSettingReset(displayRow, displayText, displayTitle, 'homeLimitDisplayMode');
-  const statusLabel = document.createElement('div');
-  statusLabel.className = 'checkbox-label home-limit-status-setting';
-  const statusInput = document.createElement('input');
-  statusInput.type = 'checkbox';
-  statusInput.checked = state.settings?.showHomeLimitBars === true;
-  statusInput.id = 'homeLimitBarsInput';
-  const statusText = document.createElement('label');
-  statusText.htmlFor = statusInput.id;
-  statusText.textContent = t('settings.home.showLimitBars');
-  statusInput.addEventListener('change', () => void saveSettings({ showHomeLimitBars: statusInput.checked }));
-  statusText.className = 'settings-item-title';
-  const statusCopy = document.createElement('span');
-  statusCopy.className = 'settings-item-text';
-  statusCopy.append(statusText);
-  statusLabel.append(statusInput, statusCopy);
-  addRenderedSettingReset(statusLabel, statusCopy, statusText, 'showHomeLimitBars');
-  const providerNamesLabel = document.createElement('div');
-  providerNamesLabel.className = 'checkbox-label home-limit-status-setting';
-  const providerNamesInput = document.createElement('input');
-  providerNamesInput.type = 'checkbox';
-  const providerNamesRequired = state.settings?.showToolIcons === false;
-  providerNamesInput.checked = providerNamesRequired || state.settings?.showHomeLimitProviderNames === true;
-  providerNamesInput.disabled = providerNamesRequired;
-  providerNamesInput.id = 'homeLimitProviderNamesInput';
-  const providerNamesText = document.createElement('label');
-  providerNamesText.htmlFor = providerNamesInput.id;
-  providerNamesText.textContent = t('settings.home.showLimitProviderNames');
-  const providerNamesCopy = document.createElement('span');
-  providerNamesCopy.className = 'home-limit-provider-names-copy';
-  providerNamesText.className = 'settings-item-title';
-  const providerNamesHeading = document.createElement('span');
-  providerNamesHeading.className = 'settings-item-text';
-  providerNamesHeading.append(providerNamesText);
-  providerNamesCopy.append(providerNamesHeading);
-  if (providerNamesRequired) {
-    const requiredReason = t('settings.home.providerNamesRequiredWithoutIcons');
-    const requiredReasonText = document.createElement('span');
-    requiredReasonText.id = 'homeLimitProviderNamesReason';
-    requiredReasonText.className = 'home-limit-provider-names-reason';
-    requiredReasonText.textContent = requiredReason;
-    providerNamesCopy.append(requiredReasonText);
-    providerNamesLabel.setAttribute('aria-description', requiredReason);
-    providerNamesInput.setAttribute('aria-describedby', requiredReasonText.id);
-  }
-  providerNamesInput.addEventListener('change', async () => {
-    await saveSettings({ showHomeLimitProviderNames: providerNamesInput.checked });
-    renderHomeIfVisible();
-  });
-  providerNamesLabel.append(providerNamesInput, providerNamesCopy);
-  addRenderedSettingReset(providerNamesLabel, providerNamesHeading, providerNamesText, 'showHomeLimitProviderNames');
-  const countLabel = document.createElement('div');
-  countLabel.className = 'settings-item home-limit-account-count-setting';
-  const countText = document.createElement('span');
-  countText.className = 'settings-item-text';
-  const countTitle = document.createElement('span');
-  countTitle.className = 'settings-item-title';
-  countTitle.textContent = t('settings.home.limitAccountCount');
-  countText.append(countTitle);
-  const countInput = document.createElement('input');
-  countInput.type = 'number';
-  countInput.min = '1';
-  countInput.max = '12';
-  countInput.step = '1';
-  countInput.inputMode = 'numeric';
-  countInput.value = String(state.settings?.homeLimitAccountCount ?? 3);
-  countInput.addEventListener('change', async () => {
-    await saveSettings({ homeLimitAccountCount: Number(countInput.value) });
-    renderHomeIfVisible();
-  });
-  countInput.setAttribute('aria-label', countTitle.textContent);
-  countLabel.append(countText, countInput);
-  addRenderedSettingReset(countLabel, countText, countTitle, 'homeLimitAccountCount');
-  const providers = homeLimitProviders();
-  const hidden = hiddenHomeLimitProviderSet();
-  const link = document.createElement('button');
-  link.type = 'button';
-  link.className = 'main-view-link home-limit-providers-link';
-  const linkTitle = document.createElement('span');
-  linkTitle.className = 'main-view-link-title';
-  linkTitle.textContent = t('settings.home.limitProviders');
-  const linkMeta = document.createElement('span');
-  linkMeta.className = 'main-view-link-meta';
-  linkMeta.textContent = String(providers.filter(({ id }) => !hidden.has(id)).length);
-  link.append(linkTitle, linkMeta);
-  link.addEventListener('click', () => setHomeLimitProvidersOpen(true));
-  wrap.append(displayRow, statusLabel, providerNamesLabel, countLabel, link);
-  return wrap;
-}
-
-function renderHomeLimitProviderList() {
-  const page = document.createElement('div');
-  page.className = 'main-view-subpage';
-  const back = document.createElement('button');
-  back.type = 'button';
-  back.className = 'main-view-back';
-  back.textContent = t('views.home');
-  back.addEventListener('click', () => setHomeLimitProvidersOpen(false));
-  const title = document.createElement('strong');
-  title.className = 'main-view-subpage-title';
-  title.textContent = t('settings.home.limitProviders');
-  const wrap = document.createElement('div');
-  wrap.id = 'homeLimitProviderList';
-  wrap.className = 'settings-nested-list home-limit-provider-list';
-  const hidden = hiddenHomeLimitProviderSet();
-  const enabled = enabledLimitProviderSet();
-  const providers = limitProviderOrderApi
-    .orderedLimitProviders(desktopLimitProviders(), homeLimitProviderOrderValue())
-    .filter(({ id }) => enabled.has(id));
-  const hasCustomOrder = Boolean(state.settings?.homeLimitProviderOrder);
-  const header = document.createElement('div');
-  header.className = 'settings-note-row home-limit-provider-header';
-  const note = document.createElement('p');
-  note.className = 'settings-note';
-  note.textContent = t('settings.home.limitProvidersNote');
-  const headerActions = document.createElement('div');
-  headerActions.className = 'tool-header-actions';
-  const reset = document.createElement('button');
-  reset.type = 'button';
-  reset.className = 'tool-header-action';
-  reset.textContent = '↺';
-  reset.setAttribute('aria-label', t('settings.views.resetOrder'));
-  reset.disabled = !hasCustomOrder;
-  reset.addEventListener('click', () => void resetHomeLimitProviderOrder());
-  headerActions.append(reset);
-  header.append(note, headerActions);
-  wrap.append(header);
-  for (const { id, label, settingsLabel } of providers) {
-    const isHidden = hidden.has(id);
-    const row = document.createElement('div');
-    row.className = 'home-limit-provider-row';
-    row.dataset.homeLimitProvider = id;
-    row.classList.toggle('is-hidden', isHidden);
-    const labelGroup = document.createElement('div');
-    labelGroup.className = 'tool-preference-label';
-    const name = document.createElement('div');
-    name.className = 'tool-preference-name';
-    name.textContent = settingsLabel || label;
-    labelGroup.append(name);
-    const visibility = document.createElement('button');
-    visibility.type = 'button';
-    visibility.className = `tool-visibility-button${isHidden ? ' is-hidden' : ''}`;
-    visibility.setAttribute('aria-label', t(isHidden ? 'settings.home.showProvider' : 'settings.home.hideProvider', { name: settingsLabel || label }));
-    visibility.setAttribute('aria-pressed', String(!isHidden));
-    visibility.addEventListener('click', () => onHomeLimitProviderVisibilityToggle(id));
-    const handle = createPreferenceOrderHandle({ kind: 'homeLimitProvider', id, label: settingsLabel || label, count: providers.length });
-    const actions = document.createElement('div');
-    actions.className = 'tool-preference-actions';
-    actions.append(visibility, handle);
-    row.append(labelGroup, actions);
-    row.addEventListener('pointerdown', (event) => homeLimitProviderRowDrag.startRowDrag(event, id));
-    wrap.append(row);
-  }
-  page.append(back, title, wrap);
-  return page;
-}
-
-function renderHomeModuleCountSettings(id) {
-  const wrap = document.createElement('div');
-  wrap.className = 'settings-nested-list';
-  const label = document.createElement('div');
-  label.className = 'settings-item home-module-count-setting';
-  const text = document.createElement('span');
-  text.className = 'settings-item-text';
-  const title = document.createElement('span');
-  title.className = 'settings-item-title';
-  title.textContent = t('settings.home.itemCount');
-  text.append(title);
-  const input = document.createElement('input');
-  input.type = 'number';
-  input.min = '1';
-  input.max = String(homeModulePreferencesApi.HOME_MODULE_COUNT_MAX);
-  input.step = '1';
-  input.inputMode = 'numeric';
-  input.value = String(homeModulePreferencesApi.homeModuleCount(state.settings, id));
-  input.addEventListener('change', async () => {
-    const counts = homeModulePreferencesApi.normalizeHomeModuleCounts({ [id]: input.value }, state.settings?.homeModuleCounts);
-    input.value = String(counts[id]);
-    try {
-      await saveSettings({ homeModuleCounts: { [id]: counts[id] } });
-    } catch (_) {
-      // saveSettings reports the failure and restores persisted settings and UI.
-      return;
-    }
-    renderHomeIfVisible();
-  });
-  input.setAttribute('aria-label', title.textContent);
-  label.append(text, input);
-  addRenderedSettingReset(label, text, title, 'homeModuleCounts', id);
-  wrap.append(label);
-  if (id === 'session') {
-    const note = document.createElement('p');
-    note.id = 'homeSessionCountNote';
-    note.className = 'settings-note';
-    note.textContent = t('settings.home.sessionCountNote');
-    input.setAttribute('aria-describedby', note.id);
-    wrap.append(note, renderHomeSessionDisplaySetting());
-  }
-  return wrap;
-}
-
-function renderHomeSessionDisplaySetting() {
-  const row = document.createElement('div');
-  row.className = 'settings-item home-session-display-setting';
-  const text = document.createElement('span');
-  text.className = 'settings-item-text';
-  const title = document.createElement('span');
-  title.className = 'settings-item-title';
-  title.textContent = t('settings.home.sessionDisplayMode');
-  text.append(title);
-  const input = document.createElement('select');
-  for (const mode of ['compact', 'detailed']) {
-    const option = document.createElement('option');
-    option.value = mode;
-    option.textContent = t(`settings.home.sessionDisplayMode.${mode}`);
-    input.append(option);
-  }
-  input.value = homeModulePreferencesApi.normalizeHomeSessionDisplayMode(state.settings?.homeSessionDisplayMode);
-  input.addEventListener('change', () => {
-    // saveSettings reports a failed write and restores the persisted choice.
-    saveSettings({ homeSessionDisplayMode: input.value }).catch(() => {});
-  });
-  input.setAttribute('aria-label', title.textContent);
-  row.append(text, input);
-  addRenderedSettingReset(row, text, title, 'homeSessionDisplayMode');
-  return row;
-}
-
-function homeModuleSummary(id) {
-  if (id === 'limits') {
-    const mode = homeModulePreferencesApi.normalizeHomeLimitDisplayMode(state.settings?.homeLimitDisplayMode);
-    return t(`settings.home.limitDisplayMode.${mode === 'rows' ? 'default' : mode}`);
-  }
-  if (id === 'trends') return t((state.settings?.heatmapMetric || 'cost') === 'tokens' ? 'dashboard.heatmap.tokens' : 'dashboard.heatmap.cost');
-  if (HOME_MODULE_SUBGROUPS[id]) return t('settings.home.itemCountValue', { n: homeModulePreferencesApi.homeModuleCount(state.settings, id) });
-  return '';
-}
-
-function renderHomeSettingsList() {
-  const wrap = document.createElement('div');
-  wrap.id = 'homeSettingsList';
-  wrap.className = 'settings-nested-list home-settings-list';
-  const hidden = hiddenHomeModuleSet();
-  const modules = homeModulePreferencesApi.orderedHomeModules(homeModuleOptions(), state.settings?.homeModuleOrder);
-  const hasCustomOrder = homeModulePreferencesApi.normalizeHomeModuleOrder(state.settings?.homeModuleOrder, HOME_MODULE_OPTIONS)
-    .filter((id) => !homeModulePreferencesApi.isPluginModuleId(id)).join(',') !== homeModulePreferencesApi.DEFAULT_HOME_MODULE_ORDER;
-  const header = document.createElement('div');
-  header.className = 'settings-note-row home-settings-header';
-  const caption = document.createElement('span');
-  caption.className = 'main-view-caption';
-  caption.textContent = t('settings.home.modules');
-  const reset = document.createElement('button');
-  reset.type = 'button';
-  reset.className = 'tool-header-action';
-  reset.textContent = '↺';
-  reset.setAttribute('aria-label', t('settings.views.resetOrder'));
-  reset.disabled = !hasCustomOrder;
-  reset.addEventListener('click', () => void resetHomeModuleOrder());
-  header.append(caption, reset);
-  wrap.append(header);
-  for (const moduleOption of modules) {
-    const id = moduleOption.id;
-    const label = moduleOption.label || t(moduleOption.labelKey);
-    const isHidden = hidden.has(id);
-    const subgroup = HOME_MODULE_SUBGROUPS[id];
-    const row = document.createElement('div');
-    row.className = 'home-module-preference-row';
-    row.dataset.homeModule = id;
-    row.classList.toggle('is-hidden', isHidden);
-    const main = document.createElement(subgroup ? 'button' : 'div');
-    main.className = subgroup ? 'home-module-disclosure' : 'home-module-static';
-    const name = document.createElement('span');
-    name.className = 'tool-preference-name';
-    name.textContent = label;
-    main.append(name);
-    const summary = homeModuleSummary(id);
-    if (summary) {
-      const meta = document.createElement('span');
-      meta.className = 'home-module-meta';
-      meta.textContent = summary;
-      main.append(meta);
-    }
-    if (subgroup) {
-      const expanded = Boolean(state[subgroup[0]]);
-      main.type = 'button';
-      main.classList.toggle('is-expanded', expanded);
-      main.setAttribute('aria-expanded', String(expanded));
-      main.setAttribute('aria-controls', subgroup[1]);
-      main.addEventListener('click', () => togglePreferenceSubgroup(HOME_MODULE_SUBGROUPS, '.home-module-preference-row', id));
-    }
-    const handle = createPreferenceOrderHandle({ kind: 'homeModule', id, label, count: modules.length });
-    const visibility = document.createElement('input');
-    visibility.type = 'checkbox';
-    visibility.className = 'settings-switch';
-    visibility.checked = !isHidden;
-    visibility.setAttribute('aria-label', t('settings.home.showModule', { name: label }));
-    visibility.addEventListener('change', () => void onHomeModuleVisibilityToggle(id));
-    const actions = document.createElement('div');
-    actions.className = 'tool-preference-actions';
-    actions.append(handle, visibility);
-    row.append(main, actions);
-    row.addEventListener('pointerdown', (event) => homeModulePreferenceRowDrag.startRowDrag(event, id));
-    wrap.append(row);
-    if (subgroup) {
-      const listContainer = document.createElement('div');
-      listContainer.id = subgroup[1];
-      listContainer.className = `accordion-animated-container${state[subgroup[0]] ? '' : ' hidden'}`;
-      listContainer.inert = !state[subgroup[0]];
-      const inner = document.createElement('div');
-      inner.className = 'accordion-animation-inner';
-      inner.appendChild(id === 'limits' ? renderHomeLimitSettings()
-        : id === 'trends' ? renderHomeActivitySettings() : renderHomeModuleCountSettings(id));
-      listContainer.appendChild(inner);
-      wrap.append(listContainer);
-    }
-  }
-  // Home is monochrome by default; this brings back each provider's colour.
-  // The row is not a <label>, so a click on its reset button does not toggle it.
-  const vendorColors = document.createElement('div');
-  vendorColors.className = 'checkbox-label settings-item';
-  const vendorColorsText = document.createElement('span');
-  vendorColorsText.className = 'settings-item-text';
-  const vendorColorsTitle = document.createElement('label');
-  vendorColorsTitle.className = 'settings-item-title';
-  vendorColorsTitle.htmlFor = 'homeVendorColorsInput';
-  vendorColorsTitle.textContent = t('settings.home.vendorColors');
-  vendorColorsText.append(vendorColorsTitle);
-  const vendorColorsInput = document.createElement('input');
-  vendorColorsInput.id = 'homeVendorColorsInput';
-  vendorColorsInput.type = 'checkbox';
-  vendorColorsInput.checked = homeVendorColorsEnabled();
-  vendorColorsInput.addEventListener('change', () => void saveSettings({ homeVendorColors: vendorColorsInput.checked }));
-  vendorColors.append(vendorColorsText, vendorColorsInput);
-  addRenderedSettingReset(vendorColors, vendorColorsText, vendorColorsTitle, 'homeVendorColors');
-  wrap.append(vendorColors);
-  return wrap;
-}
-
-// Activity's options follow the other Home modules: a nested list of
-// title-left/control-right rows, with a select like Limits' display mode so
-// the narrow inspector column never wraps the choices.
-function renderHomeActivitySettings() {
-  const wrap = document.createElement('div');
-  wrap.className = 'settings-nested-list';
-  const row = (key, titleKey, options, value, onChange) => {
-    const label = document.createElement('div');
-    label.className = 'settings-item';
-    const text = document.createElement('span');
-    text.className = 'settings-item-text';
-    const title = document.createElement('span');
-    title.className = 'settings-item-title';
-    title.textContent = t(titleKey);
-    text.append(title);
-    const select = document.createElement('select');
-    for (const [optionValue, optionKey] of options) {
-      const option = document.createElement('option');
-      option.value = optionValue;
-      option.textContent = t(optionKey);
-      select.append(option);
-    }
-    select.value = value;
-    select.addEventListener('change', () => void onChange(select.value).then(renderHomeIfVisible));
-    select.setAttribute('aria-label', title.textContent);
-    label.append(text, select);
-    addRenderedSettingReset(label, text, title, key);
-    wrap.append(label);
-  };
-  row('heatmapMetric', 'settings.home.heatmapColor',
-    [['tokens', 'dashboard.heatmap.tokens'], ['cost', 'dashboard.heatmap.cost']],
-    state.settings?.heatmapMetric || 'cost',
-    (metric) => saveSettings({ heatmapMetric: metric }));
-  row('homeActiveDaysWindow', 'settings.home.activeDaysWindow',
-    ['all', 'year'].map((mode) => [mode, `settings.home.activeDaysWindow.${mode}`]),
-    state.settings?.homeActiveDaysWindow || 'all',
-    (mode) => saveSettings({ homeActiveDaysWindow: mode }));
-  row('showExactHomeTrendTokens', 'settings.home.trendTokens',
-    ['compact', 'exact'].map((mode) => [mode, `settings.home.trendTokens.${mode}`]),
-    state.settings?.showExactHomeTrendTokens === true ? 'exact' : 'compact',
-    (mode) => saveSettings({ showExactHomeTrendTokens: mode === 'exact' }));
-  return wrap;
-}
-
-function renderLimitsViewSettingsList() {
-  const wrap = document.createElement('div');
-  wrap.className = 'settings-nested-list';
-  const row = document.createElement('div');
-  row.className = 'settings-item';
-  const text = document.createElement('span');
-  text.className = 'settings-item-text';
-  const title = document.createElement('span');
-  title.className = 'settings-item-title';
-  title.textContent = t('limits.history.openMode');
-  text.appendChild(title);
-  const input = document.createElement('select');
-  input.id = 'limitsHistoryOpenModeInput';
-  for (const [value, key] of [['hover', 'openModeHover'], ['click', 'openModeClick'], ['off', 'openModeOff']]) {
-    const option = document.createElement('option');
-    option.value = value;
-    option.textContent = t(`limits.history.${key}`);
-    input.appendChild(option);
-  }
-  input.value = state.settings?.limitsHistoryOpenMode || 'hover';
-  input.addEventListener('change', async () => {
-    await saveSettings({ limitsHistoryOpenMode: input.value });
-    renderLimits();
-  });
-  input.setAttribute('aria-label', title.textContent);
-  row.append(text, input);
-  addRenderedSettingReset(row, text, title, 'limitsHistoryOpenMode');
-  wrap.appendChild(row);
-  return wrap;
-}
-
-function renderModelViewSettingsList() {
-  const wrap = document.createElement('div');
-  wrap.className = 'settings-nested-list';
-  const row = document.createElement('div');
-  row.className = 'settings-item';
-  const label = document.createElement('span');
-  label.id = 'modelRankingMetricLabel';
-  label.className = 'settings-item-title';
-  label.textContent = t('settings.modelRanking.label');
-  const options = document.createElement('div');
-  options.className = 'inline-options';
-  options.setAttribute('role', 'radiogroup');
-  options.setAttribute('aria-labelledby', label.id);
-  const metric = usageAttributionRowsApi.normalizeRankingMetric(state.settings?.modelRankingMetric);
-  for (const value of ['tokens', 'cost']) {
-    const option = document.createElement('label');
-    option.className = 'inline-option';
-    const input = document.createElement('input');
-    input.type = 'radio';
-    input.name = 'modelRankingMetric';
-    input.value = value;
-    input.checked = value === metric;
-    input.addEventListener('change', async () => {
-      if (!input.checked) return;
-      await saveSettings({ modelRankingMetric: value });
-      render();
-    });
-    const text = document.createElement('span');
-    text.textContent = t(`settings.modelRanking.${value}`);
-    option.append(input, text);
-    options.append(option);
-  }
-  const heading = document.createElement('span');
-  heading.className = 'settings-item-text';
-  heading.append(label);
-  row.append(heading, options);
-  addRenderedSettingReset(row, heading, label, 'modelRankingMetric');
-  wrap.append(row);
-  return wrap;
-}
-
-function renderProjectSettingsList() {
-  const wrap = document.createElement('div');
-  wrap.id = 'projectSettingsList';
-  wrap.className = 'settings-nested-list trend-settings-list';
-  const label = document.createElement('label');
-  label.className = 'checkbox-label trend-settings-row';
-  const input = document.createElement('input');
-  input.type = 'checkbox';
-  input.checked = state.settings?.projectsEnabled !== false;
-  const text = document.createElement('span');
-  text.textContent = t('settings.views.enableProjects');
-  label.append(input, text);
-  wrap.append(label);
-  input.addEventListener('change', async () => {
-    await setProjectsEnabled(input.checked);
-    await refreshStats({ force: true });
-  });
-  return wrap;
-}
-
-async function setProjectsEnabled(enabled) {
-  if (!enabled) {
-    await saveSettings({ projectsEnabled: false });
-    return;
-  }
-  const hidden = hiddenViewSet();
-  hidden.delete('project');
-  await saveSettings({ projectsEnabled: true, hiddenViews: Array.from(hidden).join(',') });
-}
-
-// Sessions has its own settings subgroup rather than borrowing AI Tool
-// Limits': the context gauge reads a session's working budget, while the
-// limits meters read a provider quota, and the two genuinely disagree about
-// which end of the scale is the good news.
-function renderSessionSettingsList() {
-  const wrap = document.createElement('div');
-  wrap.id = 'sessionSettingsList';
-  wrap.className = 'settings-nested-list trend-settings-list';
-  // A plain `.settings-item` row, matching the Model ranking control in Main —
-  // the same title-left/control-right shape.
-  const row = document.createElement('div');
-  row.className = 'settings-item';
-  const label = document.createElement('span');
-  label.id = 'sessionContextMetricLabel';
-  label.className = 'settings-item-text';
-  const title = document.createElement('span');
-  title.className = 'settings-item-title';
-  title.textContent = t('settings.session.contextMetric');
-  label.append(title);
-  const options = document.createElement('div');
-  options.className = 'inline-options';
-  options.setAttribute('role', 'radiogroup');
-  options.setAttribute('aria-labelledby', label.id);
-  const current = state.settings?.sessionContextMetric === 'remaining' ? 'remaining' : 'used';
-  for (const metric of ['used', 'remaining']) {
-    const option = document.createElement('label');
-    option.className = 'inline-option';
-    const input = document.createElement('input');
-    input.type = 'radio';
-    input.name = 'sessionContextMetric';
-    input.value = metric;
-    input.checked = current === metric;
-    input.addEventListener('change', () => {
-      // saveSettings repaints through the same path the limits meters use; the
-      // preference rides in renderContext, so the session rows re-fingerprint.
-      if (input.checked) void saveSettings({ sessionContextMetric: metric });
-    });
-    const text = document.createElement('span');
-    text.textContent = t(`settings.session.contextMetric.${metric}`);
-    option.append(input, text);
-    options.append(option);
-  }
-  row.append(label, options);
-  addRenderedSettingReset(row, label, title, 'sessionContextMetric');
-  wrap.append(row);
-  return wrap;
-}
-
-function renderServiceProviderList() {
-  const wrap = document.createElement('div');
-  wrap.id = 'serviceProviderList';
-  wrap.className = 'settings-nested-list status-provider-list';
-  const hidden = hiddenServiceProviderSet();
-  const providers = serviceStatusProviderPreferencesApi.orderedOptions(SERVICE_PROVIDER_OPTIONS, state.settings?.serviceProviderDisplayOrder);
-  const hasCustomOrder = serviceStatusProviderPreferencesApi.hasCustomOrder(state.settings?.serviceProviderDisplayOrder);
-  const header = document.createElement('div');
-  header.className = 'settings-note-row status-provider-header';
-  const note = document.createElement('p');
-  note.className = 'settings-note';
-  note.textContent = t('serviceStatus.providersNote');
-  const headerActions = document.createElement('div');
-  headerActions.className = 'tool-header-actions';
-  const reset = document.createElement('button');
-  reset.type = 'button';
-  reset.className = 'tool-header-action';
-  reset.textContent = '↺';
-  reset.setAttribute('aria-label', t('settings.views.resetOrder'));
-  reset.disabled = !hasCustomOrder;
-  reset.addEventListener('click', () => void resetServiceProviderOrder());
-  headerActions.append(reset);
-  header.append(note, headerActions);
-  wrap.append(header);
-  const SERVICE_STATUS_REFRESH_OPTIONS = [0, 60000, 120000, 300000, 900000, 1800000];
-  const intervalRow = document.createElement('div');
-  intervalRow.className = 'status-provider-interval';
-  const intervalLabel = document.createElement('span');
-  intervalLabel.className = 'settings-item-text';
-  intervalLabel.textContent = t('serviceStatus.refreshEvery');
-  const select = document.createElement('select');
-  select.id = 'serviceStatusRefreshSelect';
-  const currentMs = Number(state.settings?.serviceStatusRefreshMs) || 0;
-  for (const ms of SERVICE_STATUS_REFRESH_OPTIONS) {
-    const option = document.createElement('option');
-    option.value = String(ms);
-    option.textContent = ms === 0 ? t('serviceStatus.refreshManual') : t('serviceStatus.refreshMinutes', { n: ms / 60000 });
-    if (ms === currentMs) option.selected = true;
-    select.appendChild(option);
-  }
-  select.addEventListener('change', () => void saveSettings({ serviceStatusRefreshMs: Number(select.value) }));
-  select.setAttribute('aria-label', intervalLabel.textContent);
-  intervalRow.append(intervalLabel, select);
-  addRenderedSettingReset(intervalRow, intervalLabel, intervalLabel, 'serviceStatusRefreshMs');
-  wrap.append(intervalRow);
-  for (const { id, label } of providers) {
-    const isHidden = hidden.has(id);
-    const row = document.createElement('div');
-    row.className = 'status-provider-row';
-    row.dataset.statusProvider = id;
-    row.classList.toggle('is-hidden', isHidden);
-    const name = document.createElement('div');
-    name.className = 'tool-preference-name';
-    name.textContent = label;
-    const visibility = document.createElement('button');
-    visibility.type = 'button';
-    visibility.className = `tool-visibility-button${isHidden ? ' is-hidden' : ''}`;
-    visibility.dataset.statusProvider = id;
-    visibility.setAttribute('aria-label', t(isHidden ? 'serviceStatus.showProvider' : 'serviceStatus.hideProvider', { name: label }));
-    visibility.setAttribute('aria-pressed', String(!isHidden));
-    visibility.addEventListener('click', () => onServiceProviderVisibilityToggle(id));
-    const handle = createPreferenceOrderHandle({ kind: 'statusProvider', id, label, count: providers.length });
-    const actions = document.createElement('div');
-    actions.className = 'tool-preference-actions';
-    actions.append(visibility, handle);
-    row.append(name, actions);
-    row.addEventListener('pointerdown', (event) => statusProviderRowDrag.startRowDrag(event, id));
-    wrap.append(row);
-  }
-  return wrap;
-}
-
-function localDevice() {
-  return clientHealthPresentationApi.exactDevice(state.stats, state.settings?.deviceId);
-}
-
-function localClientStatus() {
-  return localDevice()?.clientStatus || {};
-}
-
-function localClientHealth() {
-  return localDevice()?.clientHealth || null;
-}
-
-// Single entry point for the tool detail accordion, mirroring the limits
-// list: the drag gesture collapses and restores it too, so the class and aria
-// bookkeeping cannot live inside the disclosure's own click handler.
-function setClientHealthExpanded(clientId, options = {}) {
-  state.clientHealthExpanded = clientId || '';
-  const rows = els.clientDisplayList?.querySelectorAll('.tool-preference-row[data-client]') || [];
-  for (const row of rows) {
-    const disclosure = row.querySelector('.tool-preference-main');
-    const container = row.querySelector(':scope > .accordion-animated-container');
-    if (!disclosure || !container) continue;
-    const open = row.dataset.client === state.clientHealthExpanded;
-    // Filled here rather than during the repaint. Only one row can be open, so
-    // building all of them cost 219 of the list's 552 nodes — 40% of its DOM,
-    // rebuilt every stats tick — to render nothing. A panel already filled is
-    // left alone so a collapse still has something to animate.
-    if (open) {
-      const force = options.refreshPlaceholder === true
-        && (row.dataset.client === 'antigravity'
-          || !clientHealthPresentationApi.hasClientHealth(localClientHealth(), row.dataset.client));
-      loadClientSources(row.dataset.client, { force });
-      if (container.childElementCount === 0) {
-        fillClientHealthPanel(container, row.dataset.client);
-      }
-    }
-    disclosure.setAttribute('aria-expanded', String(open));
-    row.classList.toggle('expanded', open);
-    container.classList.toggle('hidden', !open);
-  }
-}
-
-// This client's numbers across the three periods, straight off the stats the app
-// already renders everywhere else. No new wire field and no new collection —
-// the panel just puts them side by side, which is the whole point.
-function clientPeriodUsage(clientId) {
-  return clientHealthPresentationApi.clientPeriodUsage(localDevice(), clientId);
-}
-
-// Where this machine looks for each tool's data. A check id answers "which kind
-// of root", but "did I install it somewhere else" needs the path itself — and a
-// path only exists on the machine that probed it, so it comes over IPC rather
-// than the wire. Probe only the open client and cache it for this health
-// snapshot: a panel is rebuilt on every stats tick, and refetching made the
-// paths flicker back to bare ids. The health envelope's observedAt changes
-// only when a full source probe completes, so it refreshes path existence once
-// per snapshot without spending IPC on progressive previews that carry the old
-// envelope.
-function clientSourcesIdentity(clientId) {
-  const id = String(clientId || '');
-  const health = localClientHealth();
-  const tracked = enabledClientSet().has(id);
-  return clientSourceCacheApi.clientSourceIdentity({
-    deviceId: localDevice()?.deviceId,
-    clientId: id,
-    observedAt: health?.observedAt,
-    tracked,
-    // The health envelope timestamp is shared by every client. Only use it
-    // when this client has its own health entry; otherwise unrelated client
-    // updates must not invalidate this client's source probe cache.
-    hasObservation: clientHealthPresentationApi.hasClientHealth(health, id)
-  });
-}
-
-function exactLocalClientSources(clientId) {
-  return clientSourceCacheApi.readClientSources(
-    state.clientSources,
-    clientSourcesIdentity(clientId)
-  );
-}
-
-function localClientSources(clientId) {
-  const identity = clientSourcesIdentity(clientId);
-  const exactSources = exactLocalClientSources(clientId);
-  const key = clientSourceCacheApi.clientSourceRequestKey(identity);
-  const pendingSources = key && (state.clientSourcesKey === key
-    || (qoderDisplayApi.isQoder(clientId) && state.clientSourcesKey === clientSourcesPanelKey('qoder')));
-  const sources = pendingSources
-    ? (exactSources ?? clientSourceCacheApi.readLatestClientSources(state.clientSources, identity) ?? [])
-      .map((source) => ({ ...source, exists: false, pending: true }))
-    : exactSources;
-  const detectedInWsl = localDevice()?.wslStatus?.detected?.includes(clientId);
-  if (!detectedInWsl) return sources;
-  return [...(sources || []), { id: 'wsl-home', dir: '', exists: true }];
-}
-
-function clientSourcesPanelIds(clientId) {
-  return clientId === 'qoder' ? qoderDisplayApi.IDS : [String(clientId || '')];
-}
-
-function clientSourcesPanelKey(clientId) {
-  const keys = clientSourcesPanelIds(clientId).map(id => clientSourceCacheApi.clientSourceRequestKey(clientSourcesIdentity(id)));
-  return keys.every(Boolean) ? (keys.length === 1 ? keys[0] : JSON.stringify(keys)) : '';
-}
-
-function loadUntrackedClientsWithData(localUsage = clientHealthPresentationApi.clientIdsWithUsage([localDevice()])) {
-  if (!state.settings || els.settingsPanel?.classList.contains('hidden') || !state.settingsSections?.tools) return;
-  const enabled = enabledClientSet();
-  const untracked = KNOWN_CLIENTS.map(({ id }) => id).filter((id) => !enabled.has(id));
-  const pathsKey = JSON.stringify([state.settings.customScanPaths || {}, Boolean(state.settings.wslScanEnabled)]);
-  if (!untracked.length) {
-    state.untrackedWithDataPathsKey = pathsKey;
-    state.untrackedWithDataProbed = new Set();
-    state.untrackedWithData = [];
-    return;
-  }
-  if (
-    state.untrackedWithDataPathsKey === pathsKey
-    && state.untrackedWithDataProbed
-    && untracked.every((id) => localUsage.has(id) || state.untrackedWithDataProbed.has(id))
-  ) {
-    return;
-  }
-  const request = ++state.untrackedWithDataRequest;
-  state.untrackedWithDataPathsKey = pathsKey;
-  state.untrackedWithDataProbed = new Set(untracked);
-  void window.tokenMonitor?.untrackedClientsWithData?.().then((clients) => {
-    if (state.untrackedWithDataRequest !== request) return;
-    const next = Array.isArray(clients) ? clients : [];
-    if (next.join(',') === state.untrackedWithData.join(',')) return;
-    state.untrackedWithData = next;
-    renderToolPreferences();
-  }).catch(() => {
-    if (state.untrackedWithDataRequest === request) state.untrackedWithDataProbed = null;
-  });
-}
-
-function loadClientSources(clientId, options = {}) {
-  const panelId = state.clientHealthExpanded === 'qoder' && qoderDisplayApi.isQoder(clientId) ? 'qoder' : clientId;
-  const ids = clientSourcesPanelIds(panelId);
-  const identities = ids.map(clientSourcesIdentity);
-  const key = clientSourcesPanelKey(panelId);
-  if (!key) return false;
-  if (!options.force && state.clientSourcesKey === key) return true;
-  if (!options.force && identities.every(identity => clientSourceCacheApi.readClientSources(state.clientSources, identity) !== null)) return false;
-  state.clientSourcesKey = key;
-  const request = ++state.clientSourcesRequest;
-  void Promise.all(ids.map(id => window.tokenMonitor?.clientSources?.(id))).then((results) => {
-    if (results.some(result => !result || typeof result !== 'object')) throw new TypeError('Invalid client source result');
-    if (state.clientSourcesRequest !== request || state.clientSourcesKey !== key) return;
-    for (let index = 0; index < identities.length; index += 1) {
-      clientSourceCacheApi.writeClientSources(state.clientSources, identities[index], Array.isArray(results[index].sources) ? results[index].sources : []);
-    }
-    state.clientSourcesKey = '';
-    refillOpenClientHealthPanel();
-  }).catch(() => {
-    if (state.clientSourcesRequest !== request || state.clientSourcesKey !== key) return;
-    state.clientSourcesKey = '';
-    refillOpenClientHealthPanel();
-  });
-  return true;
-}
-
-function refillOpenClientHealthPanel() {
-  const clientId = state.clientHealthExpanded;
-  if (!clientId) return;
-  const row = els.clientDisplayList?.querySelector(`.tool-preference-row[data-client="${CSS.escape(clientId)}"]`);
-  const container = row?.querySelector(':scope > .accordion-animated-container');
-  if (container) fillClientHealthPanel(container, clientId);
-}
-
-// Everything the panel draws beyond the health record itself: the numbers the
-// app already renders elsewhere, and this machine's own paths.
-function clientHealthDetailFor(clientId) {
-  return clientId === 'qoder'
-    ? qoderDisplayApi.healthDetail(qoderDisplayApi.IDS.map(id => ({ id, detail: clientEditionHealthDetail(id) })))
-    : clientEditionHealthDetail(clientId);
-}
-
-function clientEditionHealthDetail(clientId) {
-  const options = {
-    usage: clientPeriodUsage(clientId),
-    sources: localClientSources(clientId)?.filter(source => source.id !== 't3-antigravity-acp'),
-    collectionState: enabledClientSet().has(clientId) ? 'waiting' : 'notTracked'
-  };
-  const detail = clientHealthPresentationApi.clientHealthDetail(localClientHealth(), clientId, options);
-  if (detail) return detail;
-  return clientHealthPresentationApi.clientHealthPlaceholderDetail(options);
-}
-
-function sameRenderedNode(current, next) {
-  if (current.nodeType !== next.nodeType) return false;
-  if (current.nodeType !== Node.ELEMENT_NODE) return true;
-  if (current.tagName !== next.tagName || current.className !== next.className || current.id !== next.id) return false;
-  const currentAction = current.dataset?.healthAction || '';
-  const nextAction = next.dataset?.healthAction || '';
-  return currentAction === nextAction;
-}
-
-function patchRenderedNode(current, next) {
-  if (current.nodeType === Node.TEXT_NODE) {
-    if (current.nodeValue !== next.nodeValue) current.nodeValue = next.nodeValue;
-    return;
-  }
-  for (const name of current.getAttributeNames()) {
-    if (!next.hasAttribute(name)) current.removeAttribute(name);
-  }
-  for (const name of next.getAttributeNames()) {
-    const value = next.getAttribute(name);
-    if (current.getAttribute(name) !== value) current.setAttribute(name, value);
-  }
-  if (current instanceof HTMLInputElement && current.type === 'checkbox'
-    && (current.id.startsWith('codexDots') || current.id.startsWith('toolTrackEnabled-qoder') || current.id === 'qoderSeparateDisplay')) {
-    current.checked = next.checked;
-  }
-  const currentChildren = Array.from(current.childNodes);
-  const nextChildren = Array.from(next.childNodes);
-  for (let index = 0; index < nextChildren.length; index += 1) {
-    const currentChild = currentChildren[index];
-    const nextChild = nextChildren[index];
-    if (!currentChild) {
-      current.append(nextChild);
-    } else if (sameRenderedNode(currentChild, nextChild)) {
-      patchRenderedNode(currentChild, nextChild);
-    } else {
-      currentChild.replaceWith(nextChild);
-    }
-  }
-  for (let index = nextChildren.length; index < currentChildren.length; index += 1) {
-    currentChildren[index].remove();
-  }
-}
-
-function fillClientHealthPanel(container, clientId) {
-  const detail = clientHealthDetailFor(clientId);
-  if (!detail) return;
-  const next = clientHealthPanel(detail, clientId);
-  const current = container.firstElementChild;
-  if (current && sameRenderedNode(current, next)) patchRenderedNode(current, next);
-  else container.replaceChildren(next);
-}
-
-// Home-relative so the panel does not print the user's account name back at
-// them; absolute paths remain local and are never added to the health record.
-function friendlyPath(dir) {
-  return clientHealthPresentationApi.friendlyPath(dir, state.appInfo?.homeDir, state.appInfo?.platform);
-}
-
-let customScanPathMutationQueue = Promise.resolve();
-
-function customScanPathsForClient(clientId) {
-  const paths = state.settings?.customScanPaths?.[clientId];
-  return Array.isArray(paths) ? paths : [];
-}
-
-function queueCustomScanPathMutation(operation) {
-  const queued = customScanPathMutationQueue.then(operation, operation);
-  // A rejected mutation must not poison the queue. The caller still receives
-  // the original result while the retained tail always permits the next edit.
-  customScanPathMutationQueue = queued.catch(() => {});
-  return queued;
-}
-
-function customScanPathErrorKey(error) {
-  const message = String(error?.message || error || '');
-  if (message.includes('custom-scan-path-limit-per-client')) {
-    return 'settings.tools.health.customSourcePerClientLimit';
-  }
-  if (message.includes('custom-scan-path-limit-global')) {
-    return 'settings.tools.health.customSourceGlobalLimit';
-  }
-  return 'settings.tools.health.customSourceError';
-}
-
-function mutateCustomScanPaths(clientId, mutation, options = {}) {
-  return queueCustomScanPathMutation(async () => {
-    try {
-      // Read inside the queue so every operation starts from the settings
-      // returned by the preceding save, including edits for another client.
-      const current = customScanPathsForClient(clientId);
-      const next = mutation(current);
-      if (!Array.isArray(next)) return;
-      const customScanPaths = { ...(state.settings?.customScanPaths || {}) };
-      if (next.length > 0) customScanPaths[clientId] = next;
-      else delete customScanPaths[clientId];
-      const patch = { customScanPaths };
-      if (options.enableClient === true) {
-        const tracked = enabledClientSet();
-        if (!tracked.has(clientId)) patch.clients = [...tracked, clientId].join(',');
-      }
-      await saveSettings(patch);
-      state.customScanPathErrors.delete(clientId);
-      resetClientSourceProbe(clientId);
-      loadClientSources(clientId, { force: true });
-      refillOpenClientHealthPanel();
-    } catch (error) {
-      state.customScanPathErrors.set(clientId, customScanPathErrorKey(error));
-      refillOpenClientHealthPanel();
-    }
-  });
-}
-
-function customSourceIcon(kind) {
-  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-  svg.setAttribute('viewBox', '0 0 16 16');
-  svg.setAttribute('aria-hidden', 'true');
-  const first = document.createElementNS(svg.namespaceURI, 'path');
-  first.setAttribute('d', kind === 'add' ? 'M8 3v10' : 'M4 4l8 8');
-  const second = document.createElementNS(svg.namespaceURI, 'path');
-  second.setAttribute('d', kind === 'add' ? 'M3 8h10' : 'M12 4l-8 8');
-  svg.append(first, second);
-  return svg;
-}
-
-function resetClientSourceProbe(clientId) {
-  state.clientSources?.entries?.delete(clientId);
-  state.clientSourcesKey = '';
-  state.clientSourcesRequest += 1;
-}
-
-async function addCustomScanPath(clientId) {
-  try {
-    const result = await window.tokenMonitor?.pickCustomScanPath?.(clientId);
-    if (result?.canceled) return;
-    if (!result?.ok || !result.dir) throw new Error(result?.error || 'pick-failed');
-    await mutateCustomScanPaths(clientId, (current) => (
-      current.includes(result.dir) ? null : [...current, result.dir]
-    ), { enableClient: true });
-  } catch (error) {
-    state.customScanPathErrors.set(clientId, customScanPathErrorKey(error));
-    refillOpenClientHealthPanel();
-  }
-}
-
-async function removeCustomScanPath(clientId, dir) {
-  await mutateCustomScanPaths(clientId, (current) => {
-    const remaining = current.filter((entry) => entry !== dir);
-    return remaining.length === current.length ? null : remaining;
-  });
-}
-
-// Values are formatted here and nowhere else — the presentation helper returns
-// three semantic groups containing only raw numbers, timestamps and i18n keys.
-function codexDotsSettingState(key) {
-  let checked = key === 'codexDotsEnabled' ? state.settings?.[key] === true : state.settings?.[key] !== false;
-  let pending = false;
-  for (const patch of pendingSettingsPatches) {
-    if (!Object.prototype.hasOwnProperty.call(patch, key)) continue;
-    checked = patch[key] === true;
-    pending = true;
-  }
-  return { checked, pending };
-}
-
-function qoderCollectionControls(group) {
-  const current = Object.assign({}, state.settings, ...pendingSettingsPatches);
-  return qoderCollectionSettingsApi.create({
-    document, t, editions: group.editions, clients: current.clients,
-    separate: current.separateQoderClients === true,
-    hidden: hiddenClientSet(), pinned: pinnedClientSet(),
-    onTrack: async (id, checked) => {
-      const clients = Object.assign({}, state.settings, ...pendingSettingsPatches).clients;
-      const selected = new Set(String(clients || '').split(',').filter(Boolean));
-      if (checked) selected.add(id); else selected.delete(id);
-      await saveSettings({ clients: [...selected].join(',') });
-    },
-    onSeparate: checked => saveSettings({ separateQoderClients: checked }),
-    onVisibility: onClientVisibilityToggle, onPin: onClientPinnedToggle,
-    formatTime: stamp => formatAgo(Math.max(0, Date.now() - (Date.parse(stamp) || Date.now())))
-  });
-}
-
-function clientHealthGroup(group, notes, clientId) {
-  const section = document.createElement('section');
-  section.className = `tool-health-group tool-health-group-${group.id}`;
-  const heading = document.createElement('h4');
-  heading.className = 'tool-health-group-title';
-  heading.textContent = t(group.key);
-  const body = document.createElement('div');
-  body.className = 'tool-health-group-body';
-
-  if (group.id === 'source') {
-    section.append(heading);
-    const summaryRow = document.createElement('div');
-    summaryRow.className = 'tool-health-source-summary-row';
-    const summary = document.createElement('div');
-    summary.className = 'tool-health-group-summary';
-    summary.textContent = t(`settings.tools.health.source.${group.state}`, {
-      detected: group.detectedCount,
-      checked: group.checkedCount
-    });
-    summaryRow.append(summary);
-    if (state.appInfo?.customScanClientIds?.includes(clientId)) {
-      const addSource = document.createElement('button');
-      addSource.type = 'button';
-      addSource.className = 'tool-health-source-control tool-health-source-add';
-      addSource.setAttribute('aria-label', t('settings.tools.health.addCustomSource')
-        + (clientId === 'qoder' ? ` · ${t('settings.tools.qoder.global')}` : ''));
-      addSource.append(customSourceIcon('add'));
-      const label = document.createElement('span');
-      label.textContent = addSource.getAttribute('aria-label');
-      addSource.append(label);
-      addSource.addEventListener('click', () => { void addCustomScanPath(clientId); });
-      summaryRow.append(addSource);
-    }
-    body.append(summaryRow);
-    const customSourceError = state.customScanPathErrors.get(clientId);
-    if (customSourceError) {
-      const error = document.createElement('div');
-      error.className = 'tool-health-group-meta tool-health-source-error';
-      error.setAttribute('role', 'status');
-      error.textContent = t(customSourceError);
-      body.append(error);
-    }
-    if (group.checks.length > 0) {
-      const list = document.createElement('div');
-      list.className = 'tool-health-checks';
-      for (const check of group.checks) {
-        const paths = check.paths?.length ? check.paths : [{ dir: '', exists: check.exists }];
-        for (const pathInfo of paths) {
-          const row = document.createElement('div');
-          row.className = 'tool-health-check-row';
-          const chip = document.createElement('code');
-          chip.className = `tool-health-check${pathInfo.exists ? ' found' : pathInfo.pending ? ' pending' : ''}`;
-          chip.textContent = pathInfo.dir ? friendlyPath(pathInfo.dir) : check.id;
-          if (pathInfo.dir) chip.setAttribute('aria-label', pathInfo.dir);
-          row.append(chip);
-          if (pathInfo.custom) {
-            const remove = document.createElement('button');
-            remove.type = 'button';
-            remove.className = 'tool-health-source-control tool-health-source-remove';
-            remove.setAttribute('aria-label', t('settings.tools.health.removeCustomSource'));
-            remove.setAttribute('aria-label', `${remove.getAttribute('aria-label')}: ${friendlyPath(pathInfo.dir)}`);
-            remove.append(customSourceIcon('remove'));
-            remove.addEventListener('click', () => { void removeCustomScanPath(clientId, pathInfo.dir); });
-            row.append(remove);
-          }
-          list.append(row);
-        }
-      }
-      body.append(list);
-    }
-  } else if (group.id === 'collection') {
-    const summary = document.createElement('div');
-    summary.className = 'tool-health-group-summary';
-    summary.textContent = t(`settings.tools.health.sync.${group.state}`);
-    if (clientId === 'qoder') body.append(qoderCollectionControls(group));
-    else body.append(summary);
-    if (clientId === 'codex') {
-      const row = document.createElement('label');
-      row.className = 'checkbox-label codex-dots-setting';
-      const label = document.createElement('span');
-      label.textContent = t('settings.tools.codexDots');
-      const input = document.createElement('input');
-      input.id = 'codexDotsInput';
-      input.type = 'checkbox';
-      const collectionState = codexDotsSettingState('codexDotsEnabled');
-      input.checked = collectionState.checked;
-      input.disabled = collectionState.pending;
-      input.setAttribute('aria-describedby', 'codexDotsNote');
-      input.addEventListener('change', async () => {
-        if (codexDotsSettingState('codexDotsEnabled').pending) return;
-        input.disabled = true;
-        try {
-          await saveSettings({ codexDotsEnabled: input.checked });
-        } catch (_) {
-          input.checked = state.settings?.codexDotsEnabled === true;
-        } finally {
-          input.disabled = false;
-          refillOpenClientHealthPanel();
-        }
-      });
-      const note = document.createElement('div');
-      note.id = 'codexDotsNote';
-      note.className = 'tool-health-group-meta';
-      note.textContent = t('settings.tools.codexDotsNote');
-      row.append(label, input);
-      const visibility = document.createElement('label');
-      visibility.className = 'checkbox-label codex-dots-setting';
-      const visibilityLabel = document.createElement('span');
-      visibilityLabel.textContent = t('settings.tools.codexDotsVisible');
-      const visibilityInput = document.createElement('input');
-      visibilityInput.id = 'codexDotsVisibleInput';
-      visibilityInput.type = 'checkbox';
-      const visibilityState = codexDotsSettingState('codexDotsVisible');
-      visibilityInput.checked = visibilityState.checked;
-      visibilityInput.disabled = visibilityState.pending;
-      visibilityInput.setAttribute('aria-describedby', 'codexDotsNote');
-      visibilityInput.addEventListener('change', async () => {
-        if (codexDotsSettingState('codexDotsVisible').pending) return;
-        visibilityInput.disabled = true;
-        try {
-          await saveSettings({ codexDotsVisible: visibilityInput.checked });
-        } catch (_) {
-          visibilityInput.checked = state.settings?.codexDotsVisible !== false;
-        } finally {
-          visibilityInput.disabled = false;
-          refillOpenClientHealthPanel();
-        }
-      });
-      visibility.append(visibilityLabel, visibilityInput);
-      const dots = document.createElement('div');
-      dots.className = 'codex-dots-settings';
-      dots.append(row, visibility, note);
-      body.append(dots);
-    }
-    const stamps = [
-      ['lastAttemptAt', 'settings.tools.health.lastAttempt'],
-      ['lastSuccessAt', 'settings.tools.health.lastSuccess']
-    ];
-    for (const [field, key] of stamps) {
-      const stamp = group[field];
-      if (!stamp) continue;
-      const elapsed = Math.max(0, Date.now() - (Date.parse(stamp) || Date.now()));
-      const meta = document.createElement('div');
-      meta.className = 'tool-health-group-meta';
-      meta.textContent = t(key, { time: formatAgo(elapsed) });
-      body.append(meta);
-    }
-  } else {
-    if (group.periods) {
-      const usage = document.createElement('div');
-      usage.className = 'tool-health-usage';
-      for (const entry of group.periods) {
-        const cell = document.createElement('div');
-        cell.className = 'tool-health-usage-cell';
-        const head = document.createElement('span');
-        head.className = 'tool-health-usage-label';
-        head.textContent = t(`trayComposer.period.${entry.period}`);
-        const amount = document.createElement('span');
-        amount.className = 'tool-health-usage-value';
-        amount.textContent = formatCompact(entry.tokens);
-        cell.append(head, amount);
-        if (entry.cost > 0) {
-          const cost = document.createElement('span');
-          cost.className = 'tool-health-usage-cost';
-          cost.textContent = formatCost(entry.cost);
-          cell.append(cost);
-        }
-        usage.append(cell);
-      }
-      body.append(usage);
-    } else {
-      const tokens = document.createElement('div');
-      tokens.className = 'tool-health-group-summary';
-      tokens.textContent = t('settings.tools.health.tokensValue', { tokens: formatCompact(group.tokens) });
-      body.append(tokens);
-    }
-    if (group.lastActivityDay) {
-      const activity = document.createElement('div');
-      activity.className = 'tool-health-group-meta';
-      activity.textContent = t('settings.tools.health.lastActivityValue', {
-        relative: relativeDayLabel(group.lastActivityDay),
-        day: group.lastActivityDay
-      });
-      body.append(activity);
-    }
-  }
-
-  for (const note of notes) {
-    const line = document.createElement('div');
-    line.className = `tool-health-note-line tone-${note.tone}`;
-    line.textContent = `${note.clientId ? (note.clientId === 'qoder' ? t('settings.tools.qoder.global') : 'CN') + ': ' : ''}${t(`settings.tools.health.code.${note.code}`)}`;
-    body.append(line);
-  }
-  if (group.id !== 'source') section.append(heading);
-  section.append(body);
-  return section;
-}
-
-function localDayKey(date = new Date()) {
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
-}
-
-// Days come from the daily history buckets, which are local dates — the same
-// boundary computePeriodWindows() rolls "today" over on. A day in the future
-// (a clock that moved) has no honest phrase, so it stays a plain date.
-function relativeDayLabel(day) {
-  const today = localDayKey();
-  if (day === today) return t('settings.tools.health.day.today');
-  const parsed = Date.parse(`${day}T00:00:00`);
-  if (!Number.isFinite(parsed)) return day;
-  const days = Math.round((Date.parse(`${today}T00:00:00`) - parsed) / 86400000);
-  if (days === 1) return t('settings.tools.health.day.yesterday');
-  if (days > 1) return t('settings.tools.health.day.daysAgo', { n: days });
-  return day;
-}
-
-function clientHealthActions(clientId, detail) {
-  const actions = document.createElement('div');
-  actions.className = 'tool-health-actions';
-  const button = (labelKey, onClick) => {
-    const control = document.createElement('button');
-    control.type = 'button';
-    control.className = 'tool-health-action';
-    control.textContent = t(labelKey);
-    control.addEventListener('click', onClick);
-    actions.append(control);
-    return control;
-  };
-  const syncLockBlocked = clientId === 'antigravity'
-    && detail?.notes?.some((note) => note.code === 'sync-lock-present');
-  // The detail is already bound to the exact local device. Renderer mode is a
-  // transport state (`local`/`sync`), not topology, so host and client collectors
-  // expose the same targeted capability through preload.
-  if (enabledClientSet().has(clientId)
-    && localDevice()
-    && typeof window.tokenMonitor?.rescanClient === 'function') {
-    const rescanState = state.clientRescans.snapshot(clientId);
-    const feedback = document.createElement('span');
-    feedback.className = 'tool-health-action-feedback';
-    feedback.dataset.healthAction = 'rescan-feedback';
-    feedback.setAttribute('role', 'status');
-    feedback.setAttribute('aria-live', 'polite');
-    const feedbackCode = rescanState.feedbackCode;
-    feedback.textContent = feedbackCode
-      ? t(feedbackCode === 'rescan-failed'
-        ? 'settings.tools.health.rescanFailed'
-        : `settings.tools.health.repairFeedback.${feedbackCode}`)
-      : '';
-    if (syncLockBlocked && typeof window.tokenMonitor?.repairClientSyncLock === 'function') {
-      const repair = button(
-        rescanState.pending ? 'settings.tools.health.repairing' : 'settings.tools.health.repairAndRescan',
-        async () => {
-          if (!window.confirm(t('settings.tools.health.repairConfirm'))) return;
-          const requestId = state.clientRescans.begin(clientId);
-          let result = { ok: false, code: 'repair-failed' };
-          try {
-            result = await window.tokenMonitor.repairClientSyncLock(clientId);
-            if (result?.ok === true) loadClientSources(clientId, { force: true });
-          } catch (_) {
-            result = { ok: false, code: 'repair-failed' };
-          } finally {
-            state.clientRescans.finish(clientId, requestId, result?.ok === true, result?.code || 'repair-failed');
-          }
-        }
-      );
-      repair.classList.add('is-repair');
-      repair.dataset.healthAction = 'repair-sync-lock';
-      repair.id = `toolHealthRepair-${clientId}`;
-      repair.disabled = rescanState.pending;
-    } else {
-      const rescan = button('settings.tools.health.rescan', async () => {
-        const requestId = state.clientRescans.begin(clientId);
-        let succeeded = false;
-        try {
-          succeeded = await window.tokenMonitor.rescanClient(clientId) === true;
-          if (succeeded) loadClientSources(clientId, { force: true });
-        } catch (_) {
-          succeeded = false;
-        } finally {
-          state.clientRescans.finish(clientId, requestId, succeeded, succeeded ? '' : 'rescan-failed');
-        }
-      });
-      rescan.dataset.healthAction = 'rescan';
-      rescan.id = `toolHealthRescan-${clientId}`;
-      rescan.disabled = rescanState.pending;
-    }
-    actions.append(feedback);
-  }
-  // Only where something was actually found: the button opens the first existing
-  // root, and offering it for a tool with none would open nothing.
-  if (syncLockBlocked && typeof window.tokenMonitor?.revealClientSyncLock === 'function') {
-    const revealLock = button('settings.tools.health.revealSyncLock', () => {
-      void window.tokenMonitor.revealClientSyncLock(clientId);
-    });
-    revealLock.dataset.healthAction = 'reveal-sync-lock';
-    revealLock.id = `toolHealthRevealLock-${clientId}`;
-  } else if ((exactLocalClientSources(clientId) || []).some((source) => source.dir && source.exists)) {
-    const reveal = button('settings.tools.health.reveal', () => { void window.tokenMonitor?.revealClientSource?.(clientId); });
-    reveal.dataset.healthAction = 'reveal';
-    reveal.id = `toolHealthReveal-${clientId}`;
-  }
-  return actions;
-}
-
-let antigravityAcpDisclosureOpen = false;
-
-function antigravityAcpSourceGroup(sources) {
-  const section = document.createElement('section');
-  section.className = 'tool-health-group';
-  const heading = document.createElement('h4');
-  heading.className = 'tool-health-group-title';
-  heading.textContent = t('settings.tools.health.autoDiscovery');
-  const disclosure = document.createElement('details');
-  disclosure.className = 'tool-health-auto-source';
-  disclosure.open = antigravityAcpDisclosureOpen;
-  const summary = document.createElement('summary');
-  summary.textContent = 'Antigravity ACP';
-  summary.addEventListener('click', (event) => {
-    event.preventDefault();
-    antigravityAcpDisclosureOpen = !disclosure.open;
-    disclosure.open = antigravityAcpDisclosureOpen;
-  });
-  const paths = document.createElement('div');
-  paths.className = 'tool-health-checks';
-  for (const { dir, exists, pending } of sources) {
-    const row = document.createElement('div');
-    row.className = 'tool-health-check-row';
-    const chip = document.createElement('code');
-    chip.className = `tool-health-check${exists ? ' found' : pending ? ' pending' : ''}`;
-    chip.textContent = friendlyPath(dir);
-    chip.setAttribute('aria-label', dir);
-    row.append(chip);
-    paths.append(row);
-  }
-  disclosure.append(summary, paths);
-  section.append(heading, disclosure);
-  return section;
-}
-
-function clientHealthPanel(detail, clientId) {
-  const inner = document.createElement('div');
-  inner.className = 'accordion-animation-inner';
-  // The padded, tinted box is a child rather than the animated element itself:
-  // a collapsed accordion is a grid row sized to 0fr, and padding does not
-  // compress — an inner with its own padding stays that many pixels tall and
-  // pads every collapsed row in the list.
-  const box = document.createElement('div');
-  box.className = 'tool-health-inner';
-  inner.append(box);
-  const groups = document.createElement('div');
-  groups.className = 'tool-health-groups';
-  for (const group of detail.groups) {
-    groups.append(clientHealthGroup(
-      group,
-      detail.notes.filter((note) => note.group === group.id),
-      clientId
-    ));
-    if (group.id === 'source' && clientId === 'antigravity') {
-      const sources = (localClientSources(clientId) || [])
-        .filter(source => source.id === 't3-antigravity-acp' && source.dir);
-      if (sources.length > 0) groups.append(antigravityAcpSourceGroup(sources));
-    }
-  }
-  box.append(groups);
-  for (const id of clientSourcesPanelIds(clientId)) {
-    const actions = clientHealthActions(id, id === clientId && clientId !== 'qoder' ? detail : clientEditionHealthDetail(id));
-    if (clientId === 'qoder') {
-      for (const button of actions.querySelectorAll('button')) button.textContent += ` · ${id === 'qoder' ? t('settings.tools.qoder.global') : 'CN'}`;
-    }
-    box.append(actions);
-  }
-  return inner;
-}
-
-function localWslStatus() {
-  return localDevice()?.wslStatus || null;
-}
-
-// WSL attribution panel: shows the WSL pipeline state + which tools were detected
-// (markers) vs which returned tokens. Windows-only (the whole block hides off-Win).
-function renderWslPanel() {
-  if (!els.wslScanRow) return;
-  const isWin = state.appInfo?.platform === 'win32';
-  els.wslScanRow.classList.toggle('hidden', !isWin);
-  if (!els.wslPanel) return;
-  els.wslPanel.replaceChildren();
-  const status = localWslStatus();
-  if (!isWin || !status) return;
-
-  const header = document.createElement('div');
-  header.className = 'wsl-panel-header';
-  const title = document.createElement('span');
-  title.className = 'wsl-panel-title';
-  title.textContent = t('settings.collection.wslPanel.title');
-  // Tone classes are the existing ones: ok (green) / neutral (amber) / muted (grey).
-  const tone = (status.state === 'active') ? 'ok'
-    : (status.state === 'no-data' || status.state === 'not-running') ? 'neutral'
-    : 'muted';
-  const stateTag = document.createElement('span');
-  stateTag.className = `tool-status-tag tool-status-tag-${tone}`;
-  const stateKeyMap = { active: 'active', 'no-data': 'noData', 'not-running': 'notRunning', 'not-installed': 'notInstalled', disabled: 'disabled' };
-  stateTag.textContent = t(`settings.collection.wslPanel.${stateKeyMap[status.state] || 'disabled'}`);
-  header.append(title, stateTag);
-  els.wslPanel.append(header);
-
-  // Tool rows whenever detection found markers (active OR markers-but-no-tokens).
-  if ((status.detected || []).length > 0) {
-    const withData = new Set(status.withData || []);
-    for (const id of status.detected) {
-      const row = document.createElement('div');
-      row.className = 'wsl-panel-row';
-      const name = document.createElement('span');
-      name.className = 'wsl-panel-name';
-      name.textContent = (clientLabels[id] || id);
-      const has = withData.has(id);
-      const tag = document.createElement('span');
-      tag.className = `tool-status-tag tool-status-tag-${has ? 'ok' : 'neutral'}`;
-      tag.textContent = t(has ? 'settings.collection.wslPanel.hasData' : 'settings.collection.wslPanel.noDataTag');
-      row.append(name, tag);
-      els.wslPanel.append(row);
-    }
-  }
-
-  if (wslStatusPresentationApi.shouldShowSqliteHelp(status)) {
-    const help = document.createElement('p');
-    help.className = 'settings-note wsl-panel-help';
-    const message = document.createElement('span');
-    message.textContent = t('settings.collection.wslPanel.sqliteHelp');
-    const guide = document.createElement('button');
-    guide.type = 'button';
-    guide.className = 'inline-link';
-    guide.textContent = t('settings.collection.wslPanel.setupGuide');
-    guide.addEventListener('click', () => window.tokenMonitor.openExternal?.(TOKEN_MONITOR_WSL_SQLITE_GUIDE_URL));
-    help.append(message, ' ', guide);
-    els.wslPanel.append(help);
-  }
-}
-
-// The tracked-tools list drags from the whole row too, on the same controller
-// as the limits list. What differs is the commit: its order is not one setting.
-// While the list is on its default order the pinned block is the only thing
-// shaping it, so a drop can mean either a pin change or an explicit order.
-// `clientDisplayOrderCommit` decides, and the patch it returns is carried from
-// the local mirror to the save rather than derived twice — the mirror writes
-// the very keys that decision reads.
-const CLIENT_PREFERENCE_DRAG_EXCLUDED = 'button:not(.tool-preference-main), input, select, textarea, a, label, .accordion-animated-container';
-
-const clientPreferenceRowDrag = rowDragControllerApi.createRowDragController({
-  dragSort: verticalDragSortApi,
-  getList: () => els.clientDisplayList,
-  getScrollPanel: () => els.settingsPanel,
-  rowSelector: ':scope > .tool-preference-row[data-client]',
-  idKey: 'client',
-  dragExcluded: CLIENT_PREFERENCE_DRAG_EXCLUDED,
-  getExpanded: () => state.clientHealthExpanded,
-  setExpanded: setClientHealthExpanded,
-  applyOrder: (order) => applyPreferenceOrder('client', order),
-  preserveScroll: preserveSettingsPanelScroll,
-  mirrorOrder: (order, id) => {
-    // The drag sees only the tracked group; write it back into the full order.
-    const full = toolPreferenceRows().clients.map(client => client.id);
-    const merged = settingsListFilterApi.mergeSubsetOrder(full, order);
-    const patch = qoderDisplayApi.orderCommit(merged, KNOWN_CLIENTS, state.settings?.clientDisplayOrder, state.settings?.pinnedClients, id);
-    state.settings = { ...state.settings, ...patch };
-    return patch;
-  },
-  persistOrder: (_order, _id, patch) => void saveSettings(patch),
-  requestRender: () => renderToolPreferences()
-});
-
-function renderToolPreferences() {
-  if (!els.clientDisplayList) return;
-  // A stats update mid-drag would replace the rows under the pointer and kill
-  // the gesture silently. Defer the repaint until the drop.
-  if (clientPreferenceRowDrag.deferRender()) return;
-  return preserveSettingsPanelScroll(renderToolPreferencesNow);
-}
-
-// The filter query is transient UI state, not a setting: it lives in `state`
-// and the field itself is static markup outside the list, so a stats tick can
-// rebuild every row underneath it without touching what is being typed.
-function toolPreferenceQuery() {
-  return settingsListFilterApi.normalizeListQuery(state.toolSearchQuery);
-}
-
-// Every row is rendered on every pass and the non-matching ones are hidden,
-// rather than the list rendering only what matches. That is not cosmetic: the
-// limits rows adopt singleton live nodes (account panels, status pills) out of
-// index.html by reparenting them, so a row that is simply not rendered leaves
-// its adopted children inside the outgoing row and `previousRows` removal then
-// detaches them from the document for good. Both lists follow the same rule so
-// the invariant is one rule, not a per-list exception.
-function toolPreferenceRows() {
-  const ordered = clientDisplayPreferencesApi.orderedClients(KNOWN_CLIENTS, state.settings?.clientDisplayOrder, state.settings?.pinnedClients);
-  const order = qoderDisplayApi.displayPreference(ordered.map(client => client.id).join(','), false).split(',');
-  const clients = order.map(id => KNOWN_CLIENTS.find(client => client.id === id));
-  const matches = settingsListFilterApi.filterListItems(clients, state.toolSearchQuery, ({ id, label }) => id === 'qoder' ? `Qoder Qoder CN qodercn ${t('settings.tools.qoder.global')}` : `${label} ${id}`);
-  return { clients, matched: new Set(matches.map(({ id }) => id)) };
-}
-
-// Leads a tracked-tool or limit-provider row, always in the text colour. A
-// plugin limit shows the mark its manifest declares, as it does on the Limits
-// page. A tool without a mark keeps the same footprint with its initial, so
-// names still line up.
-function settingsListIcon(id, label, iconSet, extraClass = '') {
-  const icon = document.createElement('span');
-  icon.setAttribute('aria-hidden', 'true');
-  const pluginModule = iconSet.has(id) ? null : pluginLimitMetadata(id);
-  if (iconSet.has(id)) {
-    icon.className = `settings-list-icon ink-icon row-icon-${id}${extraClass ? ` ${extraClass}` : ''}`;
-  } else if (pluginModule?.presentation?.icon || pluginModule?.identityIcon) {
-    icon.className = 'settings-list-icon settings-list-plugin-icon';
-    const mark = window.TokenMonitorPluginViews.navigationIcon(document, pluginModule, 14);
-    // The list sizes the slot (smaller in the collapsed group's chips).
-    mark.style.width = '100%';
-    mark.style.height = '100%';
-    icon.append(mark);
-  } else {
-    icon.className = 'settings-list-icon settings-list-icon-fallback';
-    icon.textContent = String(label || id).trim().charAt(0).toUpperCase();
-  }
-  return icon;
-}
-
-function settingsListRendered(list, rowSelector, rowCount, empty) {
-  return list.querySelectorAll(rowSelector).length === rowCount
-    && Boolean(list.querySelector(':scope > .settings-list-empty')) === empty;
-}
-
-// Enabled rows go straight into the list, in front of `before`, so the drag
-// controller and keyboard order — which only look at the list's own rows —
-// cover exactly the group that can be reordered. The rest wait in a collapsed
-// group underneath. While a filter is on, or when one side is empty, headings
-// would only add noise, so the rest are shown flat.
-function renderSettingsListGroups(list, { id, enabledCount, disabled, filtering, iconSet, iconClass = '', labels, expandedKey }) {
-  const rows = document.createElement('div');
-  rows.className = 'settings-list-group-rows';
-  if (!disabled.length) return { before: null, rows };
-  const host = document.createElement('div');
-  host.id = id;
-  host.className = 'accordion-animated-container settings-list-group';
-  const inner = document.createElement('div');
-  inner.className = 'accordion-animation-inner';
-  inner.append(rows);
-  host.append(inner);
-  if (filtering || !enabledCount) {
-    list.append(host);
-    return { before: host, rows };
-  }
-  const heading = document.createElement('p');
-  heading.className = 'settings-list-group-label';
-  heading.textContent = t(labels.enabled, { count: enabledCount });
-  const toggle = document.createElement('button');
-  toggle.type = 'button';
-  toggle.id = `${id}Toggle`;
-  toggle.className = 'settings-list-group-toggle';
-  toggle.setAttribute('aria-controls', id);
-  const title = document.createElement('span');
-  title.className = 'settings-list-group-label';
-  title.textContent = t(labels.disabled, { count: disabled.length });
-  const icons = document.createElement('span');
-  icons.className = 'settings-list-group-icons';
-  icons.setAttribute('aria-hidden', 'true');
-  for (const item of disabled.slice(0, 5)) {
-    const chip = document.createElement('span');
-    chip.className = 'settings-list-group-icon';
-    chip.append(settingsListIcon(item.id, item.label, iconSet, iconClass));
-    icons.append(chip);
-  }
-  const action = document.createElement('span');
-  action.className = 'settings-list-group-action';
-  const chevron = document.createElement('span');
-  chevron.className = 'cursor-disclosure-icon';
-  chevron.setAttribute('aria-hidden', 'true');
-  toggle.append(title, icons, action, chevron);
-  const apply = (expanded) => {
-    state[expandedKey] = expanded;
-    toggle.setAttribute('aria-expanded', String(expanded));
-    toggle.classList.toggle('expanded', expanded);
-    action.textContent = t(expanded ? 'settings.list.group.collapse' : 'settings.list.group.showAll');
-    host.classList.toggle('hidden', !expanded);
-    host.inert = !expanded;
-  };
-  apply(state[expandedKey] === true);
-  toggle.addEventListener('click', () => apply(host.classList.contains('hidden')));
-  list.append(heading, toggle, host);
-  return { before: toggle, rows };
-}
-
-// Restores focus after a repaint. A switch just turned off lands in the
-// collapsed, inert group, so focus goes to that group's toggle instead of
-// falling back to the document.
-function restoreSettingsListFocus(focusedId) {
-  if (!focusedId || document.activeElement !== document.body) return;
-  const target = document.getElementById(focusedId)
-    || (focusedId.endsWith('-trigger') ? document.getElementById(focusedId.slice(0, -'-trigger'.length)) : null);
-  const group = target?.closest('.settings-list-group');
-  const toggle = group?.inert ? document.getElementById(`${group.id}Toggle`) : null;
-  const control = target?.hidden && target.matches('.settings-reset-button')
-    ? settingResetControl(target.closest('.settings-item'))
-    : target;
-  (toggle || control)?.focus({ preventScroll: true });
-  // The toggle can sit below the fold of a long list. Reveal it after the
-  // repaint's scroll preservation, by id since a later repaint may replace it,
-  // and as an interaction so a pending restore does not scroll it away again.
-  if (toggle && typeof requestAnimationFrame === 'function') {
-    requestAnimationFrame(() => setTimeout(() => {
-      const current = document.getElementById(toggle.id);
-      if (!current || document.activeElement !== current) return;
-      settingsScrollInteractionRevision += 1;
-      current.scrollIntoView({ block: 'nearest' });
-    }, 0));
-  }
-}
-
-// Switching a row on or off moves it between the groups. The toggle records
-// what it expects, and the repaint that shows it slides the rows into place
-// instead of letting them jump.
-function takeSettingsListMotion(kind, isEnabled) {
-  const motion = state.settingsListMotion;
-  if (motion?.kind !== kind || isEnabled(motion.id) !== motion.enabled) return false;
-  state.settingsListMotion = null;
-  return !prefersReducedMotion();
-}
-
-function settingsRowVisible(row) {
-  return !row.classList.contains('is-filtered-out') && !row.closest('.accordion-animated-container.hidden');
-}
-
-function captureSettingsRowMotion(list, selector, key) {
-  const base = list.getBoundingClientRect().top;
-  const tops = new Map();
-  for (const row of list.querySelectorAll(selector)) {
-    if (!settingsRowVisible(row)) continue;
-    tops.set(row.dataset[key], { top: row.getBoundingClientRect().top - base, grouped: Boolean(row.closest('.settings-list-group')) });
-  }
-  return tops;
-}
-
-function playSettingsRowMotion(list, selector, key, before) {
-  if (!before) return;
-  const base = list.getBoundingClientRect().top;
-  const timing = { duration: 220, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' };
-  for (const row of list.querySelectorAll(selector)) {
-    if (!settingsRowVisible(row)) continue;
-    const from = before.get(row.dataset[key]);
-    // A row crossing into the group would slide in from above its clipping
-    // wrapper and stay hidden until it got there, so it fades in instead.
-    const entering = !from || (!from.grouped && Boolean(row.closest('.settings-list-group')));
-    const offset = entering ? 0 : from.top - (row.getBoundingClientRect().top - base);
-    // `translate`, not `transform`: the drag controller owns the transform.
-    if (entering) row.animate([{ opacity: 0 }, { opacity: 1 }], timing);
-    else if (Math.abs(offset) > 0.5) row.animate([{ translate: `0 ${offset}px` }, { translate: '0 0' }], timing);
-  }
-}
-
-// The tracked selection including writes still in flight, so a repaint during
-// a toggle keeps each row in the group its switch shows.
-function pendingTrackedClients() {
-  return Object.assign({}, state.settings, ...pendingSettingsPatches).clients;
-}
-
-// Whether a tracked-tools row belongs to the tracked group. Qoder's single row
-// counts when either edition is tracked.
-function clientRowTracked(id) {
-  const clients = pendingTrackedClients();
-  if (id !== 'qoder') return String(clients || '').split(',').map(s => s.trim().toLowerCase()).includes(id);
-  const tracking = qoderDisplayApi.trackingState(clients);
-  return tracking.checked || tracking.mixed;
-}
-
-function renderSettingsListEmptyState(list) {
-  const empty = document.createElement('p');
-  empty.className = 'settings-note settings-list-empty';
-  empty.textContent = t('settings.search.noMatches');
-  list.append(empty);
-}
-
-function toolPreferenceRenderSignature(untrackedTags) {
-  const clientStatus = localClientStatus();
-  const health = localClientHealth();
-  const device = localDevice();
-  return JSON.stringify({
-    settings: [
-      // The rows group by the selection including in-flight writes, so a write
-      // that fails and is dropped must invalidate them too.
-      String(pendingTrackedClients() || '').split(',').map(s => s.trim().toLowerCase()).filter(Boolean).sort(),
-      state.settings?.hiddenClients || '',
-      state.settings?.separateQoderClients === true,
-      state.settings?.pinnedClients || '',
-      state.settings?.clientDisplayOrder || '',
-      state.settings?.locale || state.settings?.language || '',
-      state.settings?.currency || '',
-      state.settings?.compactTokenUnits || '',
-      state.settings?.codexDotsEnabled === true,
-      state.settings?.codexDotsVisible !== false,
-      JSON.stringify(state.settings?.customScanPaths || {})
-    ],
-    query: toolPreferenceQuery(),
-    deviceId: device?.deviceId || '',
-    clientStatus,
-    untrackedTags,
-    healthRows: KNOWN_CLIENTS.map(({ id }) => [
-      id,
-      health?.clients?.[id]?.overall || '',
-      Boolean(health?.clients?.[id])
-    ])
-  });
-}
-
-function renderToolPreferencesNow() {
-  const { clients, matched } = toolPreferenceRows();
-  const untrackedClients = clients.filter(({ id }) => !clientRowTracked(id));
-  const localUsage = clientHealthPresentationApi.clientIdsWithUsage([localDevice()]);
-  loadUntrackedClientsWithData(localUsage);
-  const detectedSources = new Set(state.untrackedWithData || []);
-  const untrackedTags = Object.fromEntries(untrackedClients.map(({ id }) => {
-    const members = clientSourcesPanelIds(id);
-    if (members.some(member => localUsage.has(member))) {
-      return [id, { key: 'settings.tools.status.hasData', tone: 'neutral' }];
-    }
-    if (members.some(member => detectedSources.has(member))) {
-      return [id, { key: 'settings.tools.status.detected', tone: 'muted' }];
-    }
-    return [id, null];
-  }));
-  const renderSignature = toolPreferenceRenderSignature(untrackedTags);
-  const detailSignature = JSON.stringify([
-    localClientHealth(),
-    localDevice(),
-    state.settings?.currencyRatesEffective || null,
-    // The open panel's actions read the saved selection, which can land after
-    // the rows already repainted from the pending one.
-    state.settings?.clients || ''
-  ]);
-  const sourceSignature = clientSourcesPanelKey(state.clientHealthExpanded);
-  // Every client keeps a row; a query with no match adds the no-matches note on
-  // top of them, so the short-circuit compares against what this query is
-  // expected to have produced.
-  if (
-    state.toolPreferenceRenderSignature
-    && state.toolPreferenceRenderSignature === renderSignature
-    && settingsListRendered(els.clientDisplayList, '.tool-preference-row[data-client]', clients.length, !matched.size)
-  ) {
-    if (state.toolPreferenceDetailSignature !== detailSignature) {
-      state.toolPreferenceDetailSignature = detailSignature;
-      if (state.toolPreferenceSourceSignature !== sourceSignature) {
-        state.toolPreferenceSourceSignature = sourceSignature;
-        loadClientSources(state.clientHealthExpanded);
-        refillOpenClientHealthPanel();
-      } else {
-        refillOpenClientHealthPanel();
-      }
-    }
-    return;
-  }
-  state.toolPreferenceRenderSignature = renderSignature;
-  state.toolPreferenceDetailSignature = detailSignature;
-  state.toolPreferenceSourceSignature = sourceSignature;
-  const previousChildren = Array.from(els.clientDisplayList.children);
-  const focusedId = document.activeElement?.id || '';
-  // One selection for the whole repaint, including writes still in flight:
-  // grouping, switches and the attention check must agree with the signature.
-  const enabled = new Set(String(pendingTrackedClients() || '').split(',').map(s => s.trim().toLowerCase()).filter(Boolean));
-  const hidden = hiddenClientSet();
-  const pinned = pinnedClientSet();
-  const clientStatus = localClientStatus();
-  const health = localClientHealth();
-  const filtering = Boolean(toolPreferenceQuery());
-  const hasCustomOrder = clientDisplayPreferencesApi.hasCustomDisplayOrder(state.settings?.clientDisplayOrder);
-  const hasPinnedClients = pinned.size > 0;
-  if (els.resetClientDisplayOrderButton) els.resetClientDisplayOrderButton.disabled = !hasCustomOrder && !hasPinnedClients;
-  const qoderTrackingState = qoderDisplayApi.trackingState(pendingTrackedClients());
-  const isTracked = clientRowTracked;
-  const motion = takeSettingsListMotion('client', isTracked)
-    ? captureSettingsRowMotion(els.clientDisplayList, '.tool-preference-row[data-client]', 'client')
-    : null;
-  const groups = renderSettingsListGroups(els.clientDisplayList, {
-    id: 'clientDisplayUntrackedGroup',
-    enabledCount: clients.length - untrackedClients.length,
-    disabled: untrackedClients,
-    filtering,
-    iconSet: clientsWithIcon,
-    labels: { enabled: 'settings.tools.group.tracked', disabled: 'settings.tools.group.untracked' },
-    expandedKey: 'clientDisplayUntrackedExpanded'
-  });
-  for (const { id, label } of clients) {
-    const qoderTracking = id === 'qoder' ? qoderTrackingState : null;
-    const tracked = isTracked(id);
-    const row = document.createElement('div');
-    row.className = 'tool-preference-row';
-    row.dataset.client = id;
-    const isHidden = id === 'qoder' ? qoderDisplayApi.IDS.every(member => hidden.has(member)) : hidden.has(id);
-    const isPinned = id === 'qoder' ? qoderDisplayApi.IDS.some(member => pinned.has(member)) : pinned.has(id);
-    row.classList.toggle('is-hidden', isHidden);
-    row.classList.toggle('is-pinned', isPinned);
-    row.classList.toggle('is-untracked', !tracked);
-    row.classList.toggle('is-filtered-out', !matched.has(id));
-    const labelGroup = document.createElement('span');
-    labelGroup.className = 'tool-preference-label';
-    const name = document.createElement('span');
-    name.className = 'tool-preference-name';
-    name.textContent = label;
-    labelGroup.append(settingsListIcon(id, label, clientsWithIcon), name);
-    let tagInfo = untrackedTags[id] || null;
-    if (tracked) {
-      // A tracked client with no reported status yet (first collect still running)
-      // reads as "waiting for data" rather than a bare blank.
-      //
-      // `attention` overrides it. The legacy status is derived from usage, so a
-      // client whose sync broke this morning still counts yesterday's tokens and
-      // would keep reporting "Tracking" — leaving the one state this whole
-      // feature exists to surface invisible until the row is expanded.
-      const needsAttention = id === 'qoder'
-        ? qoderDisplayApi.IDS.some(member => enabled.has(member) && health?.clients?.[member]?.overall === 'attention')
-        : health?.clients?.[id]?.overall === 'attention';
-      tagInfo = needsAttention
-        ? { key: 'settings.tools.status.attention', tone: 'warn' }
-        : id === 'qoder'
-          ? { key: qoderTracking.mixed ? 'settings.tools.qoder.partial' : 'settings.tools.qoder.all', tone: 'ok' }
-          : clientStatusPresentationApi.clientStatusTag(id, clientStatus[id] || 'waiting');
-    }
-    let statusTag = null;
-    if (tagInfo) {
-      statusTag = document.createElement('span');
-      statusTag.className = `tool-status-tag tool-status-tag-${tagInfo.tone}`;
-      // A healthy client is a dot: the group heading already says it is
-      // tracked. Every other state keeps its words.
-      if (tagInfo.tone === 'ok' && tagInfo.key !== 'settings.tools.qoder.partial') {
-        statusTag.classList.add('is-dot');
-        statusTag.setAttribute('role', 'img');
-        statusTag.setAttribute('aria-label', t(tagInfo.key));
-      } else {
-        statusTag.textContent = t(tagInfo.key);
-      }
-    }
-    const track = document.createElement('label');
-    track.className = 'tool-preference-toggle';
-    const trackInput = document.createElement('input');
-    trackInput.type = 'checkbox';
-    trackInput.className = 'settings-switch';
-    trackInput.id = id === 'qoder' ? 'toolTrackGroup-qoder' : `toolTrackEnabled-${id}`;
-    trackInput.dataset.client = id;
-    trackInput.dataset.preference = id === 'qoder' ? 'track-group' : 'track';
-    trackInput.checked = id === 'qoder' ? qoderTracking.checked : tracked;
-    trackInput.indeterminate = id === 'qoder' && qoderTracking.mixed;
-    trackInput.setAttribute('aria-label', t('settings.tools.trackClient', { name: label }));
-    trackInput.addEventListener('change', () => { state.settingsListMotion = { kind: 'client', id, enabled: trackInput.checked }; });
-    trackInput.addEventListener('change', id === 'qoder' ? () => onQoderTrackingToggle(trackInput.checked) : onToolTrackingToggle);
-    // The drag handle is gone, so the switch carries the keyboard reorder
-    // shortcuts. A checkbox has no native arrow-key behaviour, so the existing
-    // key bindings transfer unchanged. Only the tracked group is ordered.
-    // Arrow/Home/End reordering derives the next order from settings rather than
-    // from the DOM, so a filter cannot corrupt it — but it would move the row
-    // through positions the query has hidden, with nothing on screen to show
-    // for it. Off while filtering, like the drag.
-    if (!filtering && tracked) {
-      trackInput.setAttribute('aria-keyshortcuts', 'ArrowUp ArrowDown Home End');
-      trackInput.addEventListener('keydown', (event) => onPreferenceOrderKeydown(event, 'client', id));
-    }
-    track.append(trackInput);
-    const visibility = document.createElement('button');
-    visibility.type = 'button';
-    visibility.id = `toolVisibility-${id}`;
-    visibility.className = `tool-visibility-button${isHidden ? ' is-hidden' : ''}`;
-    visibility.dataset.client = id;
-    visibility.setAttribute('aria-label', t(isHidden ? 'settings.tools.showClient' : 'settings.tools.hideClient', { name: label }));
-    visibility.setAttribute('aria-pressed', String(!isHidden));
-    visibility.addEventListener('click', () => id === 'qoder' ? onQoderPreferenceToggle('hiddenClients') : onClientVisibilityToggle(id));
-    const pin = document.createElement('button');
-    pin.type = 'button';
-    pin.id = `toolPin-${id}`;
-    pin.className = `tool-pin-button${isPinned ? ' is-pinned' : ''}`;
-    pin.dataset.client = id;
-    pin.setAttribute('aria-label', t(isPinned ? 'settings.tools.unpinClient' : 'settings.tools.pinClient', { name: label }));
-    pin.setAttribute('aria-pressed', String(isPinned));
-    pin.addEventListener('click', () => id === 'qoder' ? onQoderPreferenceToggle('pinnedClients') : onClientPinnedToggle(id));
-    // Status sits against the switch, as on the limits list; the eye and pin
-    // appear to its left on hover.
-    const actions = document.createElement('div');
-    actions.className = 'tool-preference-actions';
-    actions.append(visibility, pin);
-    if (statusTag) actions.append(statusTag);
-    actions.append(track);
-    // Same lead column as the limits list: the chevron, or an empty slot, keeps
-    // every icon and name aligned.
-    const disclosure = document.createElement('span');
-    disclosure.className = 'tool-preference-chevron';
-    disclosure.setAttribute('aria-hidden', 'true');
-    // Tracked tools use the health snapshot; untracked tools get an on-demand
-    // source view so every row keeps the same disclosure affordance.
-    const detail = clientHealthDetailFor(id);
-    let main;
-    if (detail) {
-      const expanded = state.clientHealthExpanded === id;
-      row.classList.toggle('expanded', expanded);
-      main = document.createElement('button');
-      main.type = 'button';
-      main.id = `toolHealthDisclosure-${id}`;
-      main.className = 'tool-preference-main';
-      main.setAttribute('aria-label', t('settings.tools.health.open', { name: label }));
-      main.setAttribute('aria-expanded', String(expanded));
-      const disclosureIcon = document.createElement('span');
-      disclosureIcon.className = 'cursor-disclosure-icon';
-      disclosure.append(disclosureIcon);
-      const panel = document.createElement('div');
-      panel.id = `toolHealthPanel-${id}`;
-      panel.className = `accordion-animated-container${expanded ? '' : ' hidden'}`;
-      main.setAttribute('aria-controls', panel.id);
-      if (expanded) {
-        loadClientSources(id);
-        panel.append(clientHealthPanel(clientHealthDetailFor(id) || detail, id));
-      }
-      main.addEventListener('click', () => {
-        const open = state.clientHealthExpanded !== id;
-        setClientHealthExpanded(open ? id : '', { refreshPlaceholder: open });
-      });
-      row.classList.add('has-health');
-      main.append(disclosure, labelGroup);
-      row.append(main, actions, panel);
-    } else {
-      main = document.createElement('div');
-      main.className = 'tool-preference-main';
-      main.append(disclosure, labelGroup);
-      row.append(main, actions);
-    }
-    // Reordering is suppressed while a filter is on: the drop commits the order
-    // it reads off the list, and a filtered list is only part of it. Untracked
-    // tools wait in their own group and have no order to change.
-    if (!filtering && tracked) row.addEventListener('pointerdown', (event) => clientPreferenceRowDrag.startRowDrag(event, id));
-    if (tracked) els.clientDisplayList.insertBefore(row, groups.before);
-    else groups.rows.append(row);
-  }
-  if (!matched.size) renderSettingsListEmptyState(els.clientDisplayList);
-  // Appended first and only then swapped out: replacing the list wholesale
-  // would destroy the row under the pointer on every stats tick.
-  for (const child of previousChildren) child.remove();
-  restoreSettingsListFocus(focusedId);
-  playSettingsRowMotion(els.clientDisplayList, '.tool-preference-row[data-client]', 'client', motion);
-}
-
-function connectLimitProviderCheckboxName(checkbox, nameNode, providerId) {
-  const nameId = `limitProviderName-${providerId}`;
-  nameNode.id = nameId;
-  checkbox.setAttribute('aria-labelledby', nameId);
-}
-
-function moveLimitProviderLiveNode(parent, node, before = null) {
-  if (!parent || !node || node.parentElement === parent) return;
-  parent.moveBefore(node, before);
-}
-
-// Account management leads each provider. Move live nodes so keyboard order,
-// focused edits and provider listeners follow the same order as the layout.
-function prioritizeLimitProviderAccounts(group) {
-  const details = group?.querySelector('.cursor-settings-details');
-  const body = details?.querySelector(':scope > .cursor-settings-details-inner') || details;
-  let accounts = body?.querySelector('.slot-panel, .managed-account-list, .opencode-profile-list');
-  if (!accounts) return;
-  while (accounts.parentElement !== body) accounts = accounts.parentElement;
-  if (accounts !== body.firstElementChild) body.moveBefore(accounts, body.firstElementChild);
-}
-
-function limitProviderQuery() {
-  return settingsListFilterApi.normalizeListQuery(state.limitProviderSearchQuery);
-}
-
-function limitProviderRows() {
-  const providers = limitProviderOrderApi.orderedLimitProviders(desktopLimitProviders(), state.settings?.limitProviderOrder);
-  // `settingsLabel` first because that is what the row actually shows: without
-  // it, searching a provider by the name printed in front of you hides it.
-  const matches = settingsListFilterApi.filterListItems(
-    providers,
-    state.limitProviderSearchQuery,
-    ({ id, label, settingsLabel }) => `${settingsLabel || label} ${label} ${id}`
-  );
-  return { providers, matched: new Set(matches.map(({ id }) => id)) };
-}
-
-function renderLimitProviderCheckboxes() {
-  if (!els.limitProviderCheckboxes) return;
-  // A stats update mid-drag would replace the rows under the pointer and kill
-  // the gesture silently. Defer the repaint until the drop.
-  if (limitProviderRowDrag.deferRender()) return;
-  return preserveSettingsPanelScroll(renderLimitProviderCheckboxesNow);
-}
-
-const MAX_LIMIT_READING_DEVICE_ICONS = 3;
-
-function disabledLimitReadingDevices(providers) {
-  const localId = state.settings?.deviceId || '';
-  // Device rows retain both origins even when the aggregate picks one account reading.
-  const devices = state.stats?.devices || [];
-  const aggregate = state.stats?.limits?.providers || [];
-  const localProviders = [
-    ...(localId ? localDeviceLimitsProviders() ?? aggregate.filter(row => row.sourceDeviceId === localId) : []),
-    ...(state.pluginCatalog?.limits?.providers || [])
-  ];
-  const byProvider = limitProviderPresentationApi.providerReadingDeviceIds(
-    localProviders,
-    devices,
-    aggregate,
-    localId
-  );
-  const deviceById = new Map(devices.filter(device => device?.deviceId).map(device => [device.deviceId, device]));
-  const local = localDevice() || { deviceId: localId, deviceKind: 'desktop' };
-  const describe = (id) => {
-    const isLocal = !localId || id === localId || id === '__local__';
-    const device = isLocal ? local : (deviceById.get(id) || { deviceId: id });
-    return {
-      deviceId: isLocal ? (localId || '__local__') : id,
-      local: isLocal,
-      kind: deviceIconsApi.deviceIconKind(state.settings, device),
-      name: isLocal ? t('settings.sync.panel.thisDevice') : deviceBreakdownApi.deviceLabel(device)
-    };
-  };
-  return Object.fromEntries(providers.map(({ id }) => {
-    const list = (byProvider.get(id) || []).map(describe).sort((a, b) => {
-      if (a.local !== b.local) return a.local ? -1 : 1;
-      return a.name.localeCompare(b.name) || a.deviceId.localeCompare(b.deviceId);
-    });
-    return [id, list];
-  }));
-}
-
-function renderLimitProviderCheckboxesNow() {
-  renderAccountSlotPanels();
-  refreshAccountSlotPanels();
-  for (const [id, panel] of automaticAccountPanels) panel.controller.update(strictLocalProviderStatuses(id));
-  const { providers, matched } = limitProviderRows();
-  const enabled = enabledLimitProviderSet();
-  const disabledProviders = providers.filter(({ id }) => !enabled.has(id));
-  const readingDevicesByProvider = disabledLimitReadingDevices(disabledProviders);
-  const renderSignature = limitProviderSettingsRenderSignature(readingDevicesByProvider);
-  // Same reasoning as the tracked-tools list: every provider keeps a row, and no
-  // matches leaves the no-matches note on top of them.
-  if (
-    state.limitProviderRenderSignature === renderSignature
-    && settingsListRendered(els.limitProviderCheckboxes, '.limit-provider-row[data-provider]', providers.length, !matched.size)
-  ) {
-    return;
-  }
-  const previousChildren = Array.from(els.limitProviderCheckboxes.children);
-  const previousRows = Array.from(els.limitProviderCheckboxes.querySelectorAll('.limit-provider-row[data-provider]'));
-  const previousAntigravityConnection = els.limitProviderCheckboxes.querySelector(
-    '.limit-provider-row[data-provider="antigravity"] .limit-provider-connection-sources'
-  );
-  const focusedId = document.activeElement?.id || '';
-  const reusableSettingInputs = new Map();
-  for (const row of previousRows) {
-    const providerId = row.dataset?.provider || '';
-    const checkboxSettings = LIMIT_PROVIDER_SETTINGS[providerId] || [];
-    const inputs = row.querySelectorAll?.(
-      ':scope > .accordion-animated-container .limit-provider-settings-list > .settings-item > input[type="checkbox"]'
-    ) || [];
-    checkboxSettings.forEach((setting, index) => {
-      const input = inputs[index];
-      if (input) reusableSettingInputs.set(`${providerId}:${setting.key}`, input);
-    });
-    for (const input of row.querySelectorAll?.('.limit-provider-usage-items-list input[data-item-id]') || []) {
-      reusableSettingInputs.set(`${providerId}:item:${input.dataset.itemId}`, input);
-    }
-  }
-  const filtering = Boolean(limitProviderQuery());
-  const motion = takeSettingsListMotion('provider', id => enabled.has(id))
-    ? captureSettingsRowMotion(els.limitProviderCheckboxes, '.limit-provider-row[data-provider]', 'provider')
-    : null;
-  const groups = renderSettingsListGroups(els.limitProviderCheckboxes, {
-    id: 'limitProviderDisabledGroup',
-    enabledCount: providers.length - disabledProviders.length,
-    disabled: disabledProviders.map(({ id, label, settingsLabel }) => ({ id, label: settingsLabel || label })),
-    filtering,
-    iconSet: limitMarksWithIcon,
-    iconClass: 'limit-icon',
-    labels: { enabled: 'settings.limits.group.enabled', disabled: 'settings.limits.group.disabled' },
-    expandedKey: 'limitProviderDisabledExpanded'
-  });
-  const localId = state.settings?.deviceId;
-  const remoteProviders = new Set((state.stats?.limits?.providers || [])
-    .filter(row => row.accountKey && row.sourceDeviceId && row.sourceDeviceId !== localId).map(row => row.provider));
-  const records = enabled.size ? desktopLimitRecords() : [];
-  for (const { id, label, settingsLabel } of providers) {
-    const isEnabled = enabled.has(id);
-    const provider = isEnabled
-      ? (limitProviderPresentationApi.limitProviderSettingsRecord(records, id)
-        || { provider: id, ...(state.stats ? { status: missingLimitProviderStatus() } : {}), windows: [] })
-      : { provider: id, status: 'disabled', windows: [] };
-    const row = document.createElement('div');
-    row.className = `limit-provider-row${isEnabled ? '' : ' is-disabled'}${matched.has(id) ? '' : ' is-filtered-out'}`;
-    row.dataset.provider = id;
-    const wrap = document.createElement('label');
-    wrap.className = 'limit-provider-toggle';
-    const cb = document.createElement('input');
-    cb.type = 'checkbox';
-    cb.className = 'settings-switch';
-    cb.id = `limitProviderEnabled-${id}`;
-    cb.dataset.provider = id;
-    cb.checked = isEnabled;
-    cb.addEventListener('change', () => { state.settingsListMotion = { kind: 'provider', id, enabled: cb.checked }; });
-    cb.addEventListener('change', onLimitProviderToggle);
-    // The drag handle is gone, so the switch carries the keyboard reorder
-    // shortcuts. A checkbox has no native arrow-key behaviour, so the existing
-    // key bindings transfer unchanged. Only the enabled group is ordered.
-    // Off while filtering, for the reason given on the tracked-tools list.
-    if (!filtering && isEnabled) {
-      cb.setAttribute('aria-keyshortcuts', 'ArrowUp ArrowDown Home End');
-      cb.addEventListener('keydown', (event) => onPreferenceOrderKeydown(event, 'provider', id));
-    }
-    const copy = document.createElement('span');
-    copy.className = 'limit-provider-copy';
-    const nameLine = document.createElement('span');
-    nameLine.className = 'limit-provider-name-line';
-    const text = document.createElement('span');
-    text.className = 'limit-provider-name';
-    text.textContent = settingsLabel || label;
-    connectLimitProviderCheckboxName(cb, text, id);
-    nameLine.append(settingsListIcon(id, settingsLabel || label, limitMarksWithIcon, 'limit-icon'), text);
-    // Status reads on the right, beside the switch: a dot when healthy, then
-    // whatever summary the provider owns.
-    const actions = document.createElement('span');
-    actions.className = 'limit-provider-actions';
-    const provenance = limitProviderProvenance(provider);
-    const sources = limitProviderPresentationApi.connectionSources(id, state.settings?.limitConnectionSources || []);
-    const accountGroup = limitProviderAccountGroup(id);
-    const pluginModule = state.pluginCatalog?.limits?.modules?.find(module => module.id === id);
-    const tagInfos = pluginModule
-      ? limitProviderPresentationApi.limitProviderSettingsTags(provider, provenance).filter(tag => tag.kind !== 'capability')
-      : limitProviderPresentationApi.limitProviderSettingsTags(provider, provenance).filter(tag => tag.kind === 'status');
-    if (pluginModule) tagInfos.push(...limitProviderPresentationApi.pluginLimitCapabilityTags(pluginModule).filter(tag => tag.kind === 'custom'));
-    const detected = provider.status === 'ok' && !provider.stale;
-    if (detected) {
-      const statusTag = limitProviderPresentationApi.limitProviderStatusLabel(provider);
-      const dot = document.createElement('span');
-      dot.className = 'limit-provider-status-dot';
-      dot.setAttribute('aria-label', translatedLimitProviderTag(statusTag));
-      dot.setAttribute('role', 'img');
-      actions.append(dot);
-    }
-    for (const tagInfo of tagInfos) {
-      if ((pluginModule || detected || !isEnabled) && tagInfo.kind === 'status') continue;
-      // Account groups own their configuration summary on the right. Avoid
-      // repeating "Not set up" beside the same account state, as with Codex.
-      if (accountGroup && provider.status === 'notConfigured' && tagInfo.kind === 'status') continue;
-      const tag = document.createElement('span');
-      tag.className = `limit-provider-tag limit-provider-tag-${tagInfo.kind}`;
-      if (tagInfo.tone) tag.classList.add(`limit-provider-tag-${tagInfo.tone}`);
-      tag.textContent = tagInfo.kind === 'custom' ? tagInfo.label : translatedLimitProviderTag(tagInfo);
-      actions.append(tag);
-    }
-    // One status phrase beside the switch: a state that needs action speaks for
-    // the row, and the account summary waits in the expanded options.
-    row.classList.toggle('has-status-tag', Boolean(actions.querySelector('.limit-provider-tag-status')));
-    copy.append(nameLine);
-    wrap.append(cb);
-    const readingDevices = !isEnabled ? (readingDevicesByProvider[id] || []) : [];
-    let readingIndicator = null;
-    if (readingDevices.length) {
-      readingIndicator = document.createElement('span');
-      readingIndicator.id = `limitProviderReadingDevices-${id}`;
-      readingIndicator.className = 'limit-provider-reading-devices';
-      for (const device of readingDevices.slice(0, MAX_LIMIT_READING_DEVICE_ICONS)) {
-        readingIndicator.append(deviceIconsApi.deviceIconNode(document, device.kind));
-      }
-      if (readingDevices.length > MAX_LIMIT_READING_DEVICE_ICONS) {
-        const overflow = document.createElement('span');
-        overflow.className = 'limit-provider-reading-overflow';
-        overflow.setAttribute('aria-hidden', 'true');
-        overflow.textContent = `+${readingDevices.length - MAX_LIMIT_READING_DEVICE_ICONS}`;
-        readingIndicator.append(overflow);
-      }
-      limitWindowsView.setDetailTooltip(readingIndicator, [
-        { full: t('settings.limits.readingsFrom'), caption: true },
-        ...readingDevices.map(device => ({ full: device.name }))
-      ], { centered: true });
-    }
-    const accountStatus = limitProviderAccountStatus(id);
-    if (accountStatus) {
-      accountStatus.classList.toggle('hidden', !isEnabled);
-      // Provider-owned login summaries describe this device. Keep a local
-      // failure visible even if a different device can still supply quota.
-      if (localId && LIMIT_PROVIDER_ACCOUNT_NODES[id]?.localSummary && remoteProviders.has(id)) {
-        const scope = t('settings.sync.panel.thisDevice');
-        accountStatus.dataset.localScope = scope;
-        accountStatus.setAttribute('aria-description', scope);
-      } else if (accountStatus.dataset?.localScope) {
-        delete accountStatus.dataset.localScope;
-        accountStatus.removeAttribute('aria-description');
-      }
-    }
-    if (pluginModule) {
-      const reading = limitProviderPresentationApi.limitProviderSettingsRecord(state.pluginCatalog?.limits?.providers, id);
-      const summary = limitProviderPresentationApi.pluginLimitSettingsStatus(pluginModule, reading, isEnabled);
-      if (summary) {
-        const pill = document.createElement('span');
-        pill.className = 'cursor-status-pill plugin-limit-status';
-        pill.setAttribute('role', 'status');
-        pill.textContent = translatedLimitProviderTag(summary);
-        if (summary.detailKey) pill.setAttribute('aria-description', t(summary.detailKey));
-        actions.append(pill);
-      }
-    }
-    // Multi-account providers use this space for their account summary. Their
-    // automatic collection support stays with the capability tags on the left.
-    if (isEnabled && !accountGroup && sources.some(source => ['cli', 'desktop', 'oauth', 'file'].includes(source.kind))) {
-      const mode = document.createElement('span');
-      mode.className = 'cursor-status-pill limit-provider-mode-pill';
-      mode.textContent = t('settings.limits.connection.autoDetect');
-      actions.append(mode);
-    }
-    const settings = LIMIT_PROVIDER_SETTINGS[id];
-    const usageItems = isEnabled ? limitProviderUsageItemRows(id) : [];
-    const hasOptions = Boolean(pluginModule?.credentials || pluginModule?.settingsView || accountGroup || settings || sources.length || usageItems.length);
-    let optionsContainer = null;
-    let optionsInner = null;
-    let connection = null;
-    let main = null;
-    // A fixed lead column, empty when there is nothing to expand, keeps every
-    // icon and name on the same line.
-    const disclosure = document.createElement('span');
-    disclosure.className = 'limit-provider-chevron';
-    disclosure.setAttribute('aria-hidden', 'true');
-    if (hasOptions) {
-      const expanded = state.limitProviderSettingsExpanded === id;
-      row.classList.toggle('expanded', expanded);
-      main = document.createElement('button');
-      main.type = 'button';
-      main.id = `limitProviderDisclosure-${id}`;
-      main.className = 'limit-provider-main';
-      main.setAttribute('aria-description', t('settings.limits.providerOptions', { provider: settingsLabel || label }));
-      main.setAttribute('aria-expanded', String(expanded));
-      const disclosureIcon = document.createElement('span');
-      disclosureIcon.className = 'cursor-disclosure-icon';
-      disclosure.append(disclosureIcon);
-      optionsContainer = document.createElement('div');
-      optionsContainer.id = `limitProviderOptions-${id}`;
-      optionsContainer.className = `accordion-animated-container${expanded ? '' : ' hidden'}`;
-      optionsContainer.inert = !expanded;
-      main.setAttribute('aria-controls', optionsContainer.id);
-      optionsInner = document.createElement('div');
-      optionsInner.className = 'accordion-animation-inner limit-provider-options-inner';
-      if (accountGroup) {
-        accountGroup.classList.add('limit-provider-account-group');
-      }
-      if (sources.length) connection = limitProviderConnectionDetail(
-        id, sources, isEnabled ? strictLocalProviderStatuses(id) : [],
-        id === 'antigravity' ? previousAntigravityConnection : null
-      );
-      if (connection && !connection.isConnected) optionsInner.append(connection);
-      optionsContainer.append(optionsInner);
-      const toggleOptions = () => {
-        const opening = state.limitProviderSettingsExpanded !== id;
-        const accountToggle = accountGroup?.querySelector(':scope > .settings-group-header');
-        const accountOpen = accountToggle?.getAttribute('aria-expanded') === 'true';
-        if (accountToggle && accountOpen !== opening) accountToggle.click();
-        else setLimitProviderSettingsExpanded(opening ? id : '');
-      };
-      main.addEventListener('click', toggleOptions);
-    }
-    if (!main) {
-      main = document.createElement('span');
-      main.className = 'limit-provider-main';
-    }
-    main.append(disclosure, copy, actions);
-    row.classList.toggle('has-reading-devices', Boolean(readingIndicator));
-    if (readingIndicator) row.append(main, readingIndicator, wrap);
-    else row.append(main, wrap);
-    // Reordering is suppressed while a filter is on: the drop commits the order
-    // it reads off the list, and a filtered list is only part of it. Disabled
-    // providers wait in their own group and have no order to change.
-    if (!filtering && isEnabled) row.addEventListener('pointerdown', (event) => limitProviderRowDrag.startRowDrag(event, id));
-    // Kept inside the row rather than as a sibling: reordering moves only
-    // `.limit-provider-row` nodes, so a sibling panel would be stranded when the
-    // list is dragged.
-    if (optionsContainer) row.append(optionsContainer);
-    if (isEnabled) els.limitProviderCheckboxes.insertBefore(row, groups.before);
-    else groups.rows.append(row);
-    // `moveBefore()` preserves focus and edit state while reparenting. Its
-    // destination must already be connected, so the row is mounted first.
-    if (connection?.isConnected) moveLimitProviderLiveNode(optionsInner, connection);
-    moveLimitProviderLiveNode(actions, accountStatus);
-    moveLimitProviderLiveNode(optionsInner, accountGroup);
-    prioritizeLimitProviderAccounts(accountGroup);
-    if (!pluginModule && !accountGroup && !limitAccountForm(id)
-      && sources.some(source => ['cli', 'desktop', 'oauth', 'file'].includes(source.kind))) {
-      let automatic = automaticAccountPanels.get(id);
-      if (!automatic) {
-        const container = document.createElement('div');
-        const controller = window.TokenMonitorAutomaticAccountList.create({
-          document, provider: id, label, container, t, bridge: window.tokenMonitor, sources,
-          getContext: () => limitAccountContext(id),
-          preserveScroll: preserveSettingsPanelScroll
-        });
-        automatic = { container, controller };
-        automaticAccountPanels.set(id, automatic);
-      }
-      if (automatic.container.isConnected) moveLimitProviderLiveNode(optionsInner, automatic.container);
-      else optionsInner.append(automatic.container);
-      automatic.controller.update(strictLocalProviderStatuses(id));
-    }
-    if (usageItems.length) optionsInner?.append(limitProviderUsageItemsList(id, usageItems, reusableSettingInputs));
-    const settingsList = settings ? limitProviderSettingsList(id, settings, reusableSettingInputs) : null;
-    if (settingsList) optionsInner.append(settingsList);
-    if (pluginModule) {
-      const authorSettings = pluginLimitSettings?.node(pluginModule);
-      if (authorSettings?.isConnected) moveLimitProviderLiveNode(optionsInner, authorSettings);
-      else if (authorSettings) optionsInner?.append(authorSettings);
-    }
-  }
-  if (!matched.size) renderSettingsListEmptyState(els.limitProviderCheckboxes);
-  for (const child of previousChildren) child.remove();
-  restoreSettingsListFocus(focusedId);
-  playSettingsRowMotion(els.limitProviderCheckboxes, '.limit-provider-row[data-provider]', 'provider', motion);
-  state.limitProviderRenderSignature = renderSignature;
-  pluginLimitSettings?.reconcile();
-}
-
-// Every account form saves through limits:saveCredential, which checks the
-// draft, probes it in main and stores it unless the provider rejected it. The
-// panel only turns the answer into its message line and the pending pill;
-// generated and hand-built panels share this, including which messages they
-// may override (`messages.required` / `rejected` / `invalidFormat`).
-
-
-async function saveAccountCredential(id, values, { messages = {}, failedKey, clearInput = () => {} } = {}) {
-  if (id === 'claude') legacyAccountOwners.claude.editor.revision += 1;
-  const provider = LIMIT_PROVIDERS.find((entry) => entry.id === id);
-  const name = provider?.settingsLabel || provider?.label || id;
-  setAccountPanelMessage(id, null);
-  renderExternalProviderStatus(id);
-  let result;
-  try {
-    result = await commitAccountCredential(() => id === 'claude' && values.claudeWebAccountId
-      ? legacyAccountOwners.claude.claudeAccountActions.run('claude', null, () => window.tokenMonitor.claude.saveWebAccount(values))
-      : window.tokenMonitor.limits.saveCredential(id, values));
-  } catch (error) {
-    setAccountPanelMessage(id, { key: failedKey, params: { message: error.message } });
-    renderExternalProviderStatus(id);
-    return result;
-  }
-  if (id === 'claude' && values.claudeWebAccountId && result === undefined) return result;
-  if (result?.verdict === 'superseded') return result;
-  if (id === 'claude') legacyAccountOwners.claude.editor.revision += 1;
-  if (id === 'claude' && result?.saved) clearInput();
-  if (id === 'claude' && result?.choices) renderClaudeOrganizationChoices(result.choices, result.settings?.claudeWebOrganizationId || values.claudeWebOrganizationId);
-  if (id === 'claude' && result?.verdict === 'selectionRequired') {
-    setAccountPanelMessage(id, { key: 'settings.claude.organizationRequired', tone: 'notice' });
-    renderExternalProviderStatus(id);
-    return result;
-  }
-  if (!result?.saved) {
-    if (id === 'claude' && result?.errorCode === 'credentialStorageUnavailable') {
-      setAccountPanelMessage(id, { key: failedKey, params: { message: t('settings.common.error') } });
-      renderExternalProviderStatus(id);
-      return result;
-    }
-    const rejection = {
-      required: { key: messages.required || 'settings.common.credentialRequired' },
-      invalidFormat: { key: messages.invalidFormat || 'settings.common.credentialInvalidFormat' }
-    }[result?.status] || { key: messages.rejected || 'settings.common.credentialRejected', params: { provider: name } };
-    setAccountPanelMessage(id, rejection);
-    renderExternalProviderStatus(id);
-    return result;
-  }
-  if (id !== 'claude') clearInput();
-  // Marked only once the credential is stored: marking drops the provider's
-  // current record, and a rejected key must leave the linked status on screen.
-  markExternalProviderCheckPending(id, result.checkedSince);
-  if (result.verdict === 'indeterminate') {
-    const throttled = result.status === 'rateLimited' || result.status === 'sourceRateLimited';
-    setAccountPanelMessage(id, {
-      key: throttled ? 'settings.common.credentialSavedRateLimited' : 'settings.common.credentialSavedUnconfirmed',
-      params: { provider: name },
-      tone: 'notice',
-      untilChecked: true
-    });
-  }
-  renderExternalProviderStatus(id);
-  await refreshStats();
-  setExternalAccountExpanded(id, !externalProviderAccountLinked(id));
-  renderExternalProviderStatus(id);
-  return result;
 }
 
 // A quota row's own refresh. The result says whether anything new is coming,
@@ -15975,840 +10200,6 @@ async function refreshLimitAccount(provider) {
   }
   await refreshStats();
   return result;
-}
-
-async function clearAccountCredential(id) {
-  if (id === 'claude') legacyAccountOwners.claude.editor.revision += 1;
-  setAccountPanelMessage(id, null);
-  await commitAccountCredential(() => window.tokenMonitor.limits.clearCredential(id));
-  if (id === 'claude') {
-    legacyAccountOwners.claude.editor.revision += 1;
-    renderClaudeOrganizationChoices([]);
-  }
-  clearExternalProviderCheckPending(id);
-  clearExternalProviderPendingStatus(id);
-  renderExternalProviderStatus(id);
-  await refreshStats();
-}
-
-async function commitAccountCredential(request) {
-  const settingsPushRevision = state.settingsPushRevision;
-  const result = await request();
-  if (result?.settings) applyPersistedSettings(result.settings, settingsPushRevision);
-  return result;
-}
-
-function limitAccountForm(providerId) {
-  return state.settings?.limitAccountForms?.find((form) => form.id === providerId);
-}
-
-function renderClaudeOrganizationChoices(...args) { return legacyAccountOwners.claude.renderClaudeOrganizationChoices(...args); }
-
-// A select beside a credential (region, site, console) saves as soon as it
-// changes. `clears` names what the change invalidates: an Alibaba cookie
-// belongs to the console it was copied from and cannot authenticate the other
-// one, so switching drops it instead of leaving a key that can only fail.
-async function saveAccountFormSetting({ id }, field, value) {
-  if (id === 'claude' && field.key === 'claudeWebOrganizationId') {
-    if (legacyAccountOwners.claude.editor.accountId !== 'legacy') return;
-    if (!value || !state.settings?.claudeWebCookieConfigured || document.getElementById('claudeWebCookieInput')?.value) return;
-    legacyAccountOwners.claude.editor.revision += 1;
-    await saveSettings({ claudeWebOrganizationId: value });
-    setAccountPanelMessage('claude', null);
-    await refreshStats({ force: true });
-    return;
-  }
-  if (!field.saveOnChange) return;
-  const cleared = Object.fromEntries((field.clears || []).map((key) => [key, '']));
-  await saveSettings({ [field.key]: value, ...cleared });
-  if (!field.clears?.length) return;
-  clearExternalProviderCheckPending(id);
-  clearExternalProviderPendingStatus(id);
-  renderExternalProviderStatus(id);
-  await refreshStats({ force: true });
-}
-
-function setupLimitAccountPanels() {
-  const container = document.getElementById('accountsSettingsDetails');
-  let added = false;
-  for (const form of state.settings?.limitAccountForms || []) {
-    if (form.kind !== 'credential' || document.getElementById(`${form.id}AccountGroup`)) continue;
-    const panel = limitAccountPanelsApi.createCredentialPanel(form, {
-      document,
-      translate: t,
-      onToggle: ({ id }) => setExternalAccountExpanded(id, !state[`${id}AccountExpanded`]),
-      onOpen: (form) => window.tokenMonitor.openExternal(limitAccountPanelsApi.resolveOpenUrl(form, {
-        document,
-        provider: externalProviderForAccount(form.id)
-      })),
-      onClear: ({ id }) => clearAccountCredential(id),
-      onSave: async ({ id, messages, failedKey }, values, clearInput) => {
-        if (id === 'claude' && legacyAccountOwners.claude.editor.accountId !== 'legacy') values.claudeWebAccountId = legacyAccountOwners.claude.editor.accountId;
-        const editorRevision = legacyAccountOwners.claude.editor.revision;
-        const unchanged = () => (id !== 'claude' || editorRevision + 2 === legacyAccountOwners.claude.editor.revision)
-          && Object.entries(values).every(([key, value]) => {
-            const input = document.getElementById(`${key}Input`);
-            return !input || input.value === String(value);
-          });
-        let cleared = false;
-        const result = await saveAccountCredential(id, values, { messages, failedKey, clearInput: () => {
-          if (unchanged()) { clearInput(); cleared = true; }
-        } });
-        if (id === 'claude' && result?.saved && cleared) {
-          legacyAccountOwners.claude.editor.open = false;
-          legacyAccountOwners.claude.editor.accountId = 'new';
-          renderClaudeOrganizationChoices([]);
-          renderExternalProviderStatus(id);
-        }
-        return result;
-      },
-      onFieldChange: (form, field, value) => saveAccountFormSetting(form, field, value),
-      onFieldError: ({ id, failedKey }, error) => {
-        setAccountPanelMessage(id, { key: failedKey, params: { message: error.message } });
-        renderExternalProviderStatus(id);
-      }
-    });
-    const catalogIndex = LIMIT_PROVIDERS.findIndex((provider) => provider.id === form.id);
-    const nextGroup = LIMIT_PROVIDERS.slice(catalogIndex + 1)
-      .map((provider) => limitProviderAccountGroup(provider.id))
-      .find((group) => group?.parentElement === container);
-    container.insertBefore(panel, nextGroup || null);
-    if (form.accountSlots && !form.accountSlotOwner) {
-      const details = panel.querySelector('.cursor-settings-details');
-      if (form.id === 'volcengine') {
-        // Migration retains local credentials completed by the environment.
-        const retained = document.createElement('details');
-        retained.id = 'volcengineFixedCredentialForm';
-        retained.className = 'hidden';
-        const summary = document.createElement('summary');
-        summary.dataset.i18n = 'settings.slots.savedSource';
-        summary.textContent = t(summary.dataset.i18n);
-        retained.append(summary, ...details.children);
-        details.append(retained);
-      } else {
-        for (const child of [...details.children]) child.remove();
-      }
-      const slotsPanel = window.TokenMonitorAccountSlotsPanel.createPanel({
-        loginAction: window.tokenMonitor[form.id],
-        form, label: LIMIT_PROVIDERS.find(provider => provider.id === form.id).label,
-        document, t, ipc: window.tokenMonitor.limits.accountSlots, forms: limitAccountPanelsApi,
-        maskEmail: email => state.settings?.maskLimitAccountEmails === true ? accountIdentityApi.maskEmailAddress(email) : email,
-        preserveScroll: preserveSettingsPanelScroll, openExternal: url => window.tokenMonitor.openExternal(url),
-        copyToClipboard: text => copyToClipboard(text),
-        onChanged: slots => { accountSlotLists[form.id] = slots; render(); renderExternalProviderStatus(form.id); void refreshStats(); }
-      });
-      accountSlotPanels.set(form.id, slotsPanel);
-      panel.querySelector('.cursor-settings-details').prepend(slotsPanel.element);
-    }
-    added = true;
-    setExternalAccountExpanded(form.id, false);
-    limitAccountPanelsApi.syncCredentialFields(form, { document, settings: state.settings });
-    renderExternalProviderStatus(form.id);
-  }
-  if (added) initSettingsAnimationWrappers();
-}
-
-function limitProviderAccountGroup(providerId) {
-  const groupId = LIMIT_PROVIDER_ACCOUNT_NODES[providerId]?.group;
-  return (groupId || limitAccountForm(providerId))
-    ? document.getElementById(groupId || `${providerId}AccountGroup`)
-    : null;
-}
-
-function limitProviderAccountStatus(providerId) {
-  const statusId = LIMIT_PROVIDER_ACCOUNT_NODES[providerId]?.status;
-  return (statusId || limitAccountForm(providerId))
-    ? document.getElementById(statusId || `${providerId}AccountStatus`)
-    : null;
-}
-
-// Where to get a credential lives in the add-account editor, beside its form.
-function limitProviderConnectionDetail(id, sources, readings, existingCard = null) {
-  let extra = {};
-  let controlsSignature;
-  if (id === 'antigravity') {
-    const mode = state.settings?.antigravityQuotaSource || 'cli';
-    if (mode !== 'auto') {
-      sources = sources.filter(source => source.id === mode);
-      readings = readings.filter(reading => reading.source === mode);
-    }
-    extra = antigravityConnectionControls();
-    controlsSignature = JSON.stringify([currentLocale(), mode, state.antigravityQuotaSourcePending]);
-  }
-  const card = window.TokenMonitorConnectionPresentation.createConnectionCard({
-    document, t, sources, readings,
-    liveSourceIds: window.TokenMonitorAccountSlotsPanel.liveSourceIds(id),
-    ...extra
-  });
-  if (!controlsSignature || !card) return card;
-  card.dataset.controlsSignature = controlsSignature;
-  // Keep the mounted selector and any open popover through reading updates.
-  if (existingCard?.dataset.controlsSignature === controlsSignature) {
-    existingCard.querySelector('.connection-source-list').replaceWith(card.querySelector('.connection-source-list'));
-    return existingCard;
-  }
-  return card;
-}
-
-function antigravityQuotaSourceNeedsConfirmation(currentValue, nextValue) {
-  if (nextValue === currentValue || nextValue === 'cli') return false;
-  if (currentValue === 'oauth' && nextValue === 'auto') return false;
-  return nextValue === 'auto' || nextValue === 'oauth';
-}
-
-function antigravityConnectionControls() {
-  const select = document.createElement('select');
-  select.id = 'antigravityQuotaSourceSelect';
-  select.className = 'connection-source-select';
-  for (const value of ['cli', 'auto', 'oauth']) {
-    const option = document.createElement('option');
-    option.value = value;
-    option.textContent = t(`settings.limits.antigravityQuotaSource.${value}`);
-    option.dataset.selectDescription = `settings.limits.antigravityQuotaSource.${value}Desc`;
-    select.append(option);
-  }
-  const currentValue = state.settings?.antigravityQuotaSource || 'cli';
-  if (state.antigravityQuotaSourcePending === currentValue) {
-    state.antigravityQuotaSourcePending = '';
-  }
-  select.value = currentValue;
-  select.addEventListener('change', () => {
-    const nextValue = select.value;
-    if (antigravityQuotaSourceNeedsConfirmation(currentValue, nextValue)) {
-      state.antigravityQuotaSourcePending = nextValue;
-      select.value = currentValue;
-      renderLimitProviderCheckboxes();
-      return;
-    }
-    state.antigravityQuotaSourcePending = '';
-    saveSettings({ antigravityQuotaSource: nextValue }).catch(() => {
-      select.value = state.settings?.antigravityQuotaSource || 'cli';
-    });
-  });
-
-  const pending = state.antigravityQuotaSourcePending;
-  let notice = null;
-  if (pending === 'auto' || pending === 'oauth') {
-    notice = document.createElement('div');
-    notice.className = 'limit-provider-confirm-notice';
-    notice.setAttribute('role', 'alert');
-    const message = document.createElement('p');
-    message.className = 'settings-note';
-    message.textContent = t(
-      pending === 'oauth'
-        ? 'settings.limits.antigravityQuotaSource.confirmOauth'
-        : 'settings.limits.antigravityQuotaSource.confirmAuto'
-    );
-    const actions = document.createElement('div');
-    actions.className = 'limit-provider-confirm-actions';
-    const confirm = document.createElement('button');
-    confirm.type = 'button';
-    confirm.id = 'antigravityQuotaSourceConfirmButton';
-    confirm.className = 'limit-provider-confirm-accept';
-    confirm.textContent = t('settings.limits.antigravityQuotaSource.confirmAction');
-    confirm.addEventListener('click', () => {
-      if (state.antigravityQuotaSourcePending !== pending) return;
-      const wasFocused = document.activeElement === confirm;
-      state.antigravityQuotaSourcePending = '';
-      saveSettings({ antigravityQuotaSource: pending }).then(() => {
-        if (wasFocused && document.activeElement === document.body) {
-          document.getElementById(select.id)?.focus({ preventScroll: true });
-        }
-      }).catch(() => {});
-    });
-    const cancel = document.createElement('button');
-    cancel.type = 'button';
-    cancel.id = 'antigravityQuotaSourceCancelButton';
-    cancel.className = 'limit-provider-confirm-cancel';
-    cancel.textContent = t('settings.common.cancel');
-    cancel.addEventListener('click', () => {
-      state.antigravityQuotaSourcePending = '';
-      renderLimitProviderCheckboxes();
-      document.getElementById(select.id)?.focus({ preventScroll: true });
-    });
-    actions.append(confirm, cancel);
-    notice.append(message, actions);
-  }
-  return { control: select, controlLabelFor: select.id, notice };
-}
-
-// Account rows render after the provider list, so the lanes they attribute
-// arrive later; swap just that provider's card (or Antigravity's live list so
-// its open menu or confirmation stays intact) when they change.
-window.TokenMonitorAccountSlotsPanel.onLiveSourcesChange((id) => {
-  const card = els.limitProviderCheckboxes?.querySelector(`.limit-provider-row[data-provider="${id}"] .limit-provider-connection-sources`);
-  if (!card) return;
-  const sources = limitProviderPresentationApi.connectionSources(id, state.settings?.limitConnectionSources || []);
-  const readings = enabledLimitProviderSet().has(id) ? strictLocalProviderStatuses(id) : [];
-  const next = limitProviderConnectionDetail(id, sources, readings, card);
-  if (next !== card) card.replaceWith(next);
-});
-
-// Single entry point for the provider options accordion. The drag gesture also
-// needs to collapse and restore it, so the class/aria bookkeeping cannot stay
-// inside the disclosure's own click handler.
-function setLimitProviderSettingsExpanded(providerId) {
-  state.limitProviderSettingsExpanded = providerId || '';
-  if (state.limitProviderSettingsExpanded !== 'antigravity' && state.antigravityQuotaSourcePending) {
-    state.antigravityQuotaSourcePending = '';
-    const card = els.limitProviderCheckboxes?.querySelector('.limit-provider-row[data-provider="antigravity"] .limit-provider-connection-sources');
-    if (card) {
-      card.querySelector('.limit-provider-confirm-notice')?.remove();
-      delete card.dataset.controlsSignature;
-    }
-    // The DOM changed outside the renderer, so the same choice must render again.
-    state.limitProviderRenderSignature = '';
-  }
-  const rows = els.limitProviderCheckboxes?.querySelectorAll('.limit-provider-row[data-provider]') || [];
-  for (const row of rows) {
-    const disclosure = row.querySelector('.limit-provider-main');
-    const container = row.querySelector(':scope > .accordion-animated-container');
-    if (!disclosure || !container) continue;
-    const open = row.dataset.provider === state.limitProviderSettingsExpanded;
-    disclosure.setAttribute('aria-expanded', String(open));
-    row.classList.toggle('expanded', open);
-    accountShellApi.setDisclosureBody(disclosure, container, open);
-  }
-}
-
-// Provider-scoped options, rendered under their own row rather than in the
-// section footer, which is reserved for settings that apply to every provider.
-const LIMIT_PROVIDER_SETTINGS = {
-  claude: [{
-    key: 'claudePrepaidBalanceEnabled',
-    titleKey: 'settings.limits.prepaidBalance',
-    descKey: 'settings.limits.prepaidBalanceDesc',
-    requiresConfiguredKey: 'claudeWebCookieConfigured',
-    defaultValue: true
-  }, {
-    key: 'claudeCliFallbackEnabled',
-    titleKey: 'settings.limits.claudeCliFallback',
-    descKey: 'settings.limits.claudeCliFallbackDesc',
-    defaultValue: true
-  }],
-  codex: [{
-    key: 'codexResetForecastEnabled',
-    titleKey: 'settings.limits.codexResetForecast',
-    descKey: 'settings.limits.codexResetForecastDesc',
-    defaultValue: false
-  }],
-  workbuddy: [{
-    key: 'workbuddyQuotaTotalEnabled',
-    titleKey: 'settings.workbuddy.showQuotaTotal',
-    descKey: 'settings.workbuddy.showQuotaTotalDesc',
-    defaultValue: false
-  }],
-  opencode: [{
-    key: 'opencodeLocalLimitsEnabled',
-    titleKey: 'settings.limits.opencodeLocalLimits',
-    descKey: 'settings.limits.opencodeLocalLimitsDesc',
-    defaultValue: false
-  }]
-};
-
-function limitProviderSettingsRenderSignature(readingDevices) {
-  const settings = state.settings || {};
-  const providerSignature = (provider) => {
-    return [
-      provider?.provider || '',
-      provider?.status || '',
-      Boolean(provider?.stale),
-      provider?.source || '',
-      provider?.sourceDetail || '',
-      provider?.sourceDeviceId || '',
-      provider?.accountKey || ''
-    ];
-  };
-  const deviceSignature = (device) => [
-    device?.deviceId || '',
-    device?.hostname || '',
-    (device?.limits?.providers || []).map((provider) => [
-      provider?.provider || '',
-      provider?.status || '',
-      provider?.accountKey || ''
-    ])
-  ];
-  const settingValues = Object.values(LIMIT_PROVIDER_SETTINGS).flatMap((entries) => entries.map((setting) => [
-    setting.key,
-    settings[setting.key],
-    setting.requiresConfiguredKey ? Boolean(settings[setting.requiresConfiguredKey]) : true
-  ]));
-  return JSON.stringify({
-    locale: currentLocale(),
-    mode: state.mode,
-    hubUrl: settings.hubUrl || '',
-    settings: [
-      settings.limitsEnabled !== false,
-      [...enabledLimitProviderSet()].sort(),
-      limitProviderOrderApi.orderedLimitProviders(desktopLimitProviders(), settings.limitProviderOrder).map(({ id }) => id),
-      settings.deviceId || '',
-      settings.antigravityQuotaSource,
-      state.antigravityQuotaSourcePending,
-      settingValues,
-      state.limitProviderSettingsExpanded
-    ],
-    usageItems: [...enabledLimitProviderSet()].sort().map((id) => [id, limitProviderUsageItemRows(id)]),
-    // The connection card reads this device's own rows, which the Hub aggregate
-    // can hide behind a newer reading from another device.
-    connectionReadings: [...enabledLimitProviderSet()].sort().map((id) => [id, strictLocalProviderStatuses(id)
-      .map((row) => [row.status || '', Boolean(row.stale), row.source || '', row.sourceDetail || ''])]),
-    query: limitProviderQuery(),
-    readingDevices,
-    providers: (state.stats?.limits?.providers || []).map(providerSignature),
-    devices: (state.stats?.devices || []).map(deviceSignature)
-  });
-}
-
-function limitProviderSettingsList(providerId, settings, reusableInputs = null) {
-  const list = document.createElement('div');
-  list.className = 'settings-nested-list limit-provider-settings-list';
-  for (const setting of settings) {
-    // Same shape as Start at login: the description is a sibling of the input,
-    // not part of the title cell, so the switch stays on the title's line and
-    // the note wraps full-width underneath instead of squeezing it onto its own
-    // row.
-    const canReset = setting.key === 'workbuddyQuotaTotalEnabled';
-    const item = document.createElement(canReset ? 'div' : 'label');
-    item.className = 'checkbox-label settings-item';
-    const copy = document.createElement('span');
-    copy.className = 'settings-item-text';
-    const title = document.createElement('span');
-    title.className = 'settings-item-title';
-    title.textContent = t(setting.titleKey);
-    copy.append(title);
-    const inputKey = `${providerId}:${setting.key}`;
-    const existingInput = reusableInputs?.get(inputKey);
-    const input = existingInput || document.createElement('input');
-    input.type = 'checkbox';
-    const available = !setting.requiresConfiguredKey || Boolean(state.settings?.[setting.requiresConfiguredKey]);
-    const storedValue = state.settings?.[setting.key];
-    const defaultValue = setting.defaultValue !== false;
-    input.checked = available && (storedValue === undefined ? defaultValue : storedValue !== false);
-    input.disabled = !available;
-    item.classList.toggle('is-disabled', !available);
-    if (!existingInput) {
-      input.addEventListener('change', async () => {
-        await saveSettings({ [setting.key]: input.checked });
-        if (setting.key === 'codexResetForecastEnabled') {
-          clearCodexResetForecastRetryTimer();
-          state.codexResetForecast = null;
-          state.codexResetForecastRequestedAt = 0;
-          if (input.checked) await refreshCodexResetForecast({ force: true });
-        }
-      });
-    }
-    const desc = document.createElement('span');
-    desc.className = 'settings-note settings-item-desc';
-    desc.textContent = t(setting.descKey);
-    item.append(copy, input, desc);
-    if (canReset) {
-      desc.id = 'workbuddyQuotaTotalNote';
-      input.setAttribute('aria-describedby', desc.id);
-      input.setAttribute('aria-label', title.textContent);
-      addRenderedSettingReset(item, copy, title, setting.key);
-      const reset = copy.querySelector('.settings-reset-button');
-      if (reset) reset.id = 'resetWorkbuddyQuotaTotalButton';
-    }
-    list.append(item);
-  }
-  return list;
-}
-
-// The checklist of what a provider's card draws, read off an unfiltered render
-// of its records so it can only name rows the card really has (see
-// shared/limits/usageItems). A hidden item the records no longer draw stays
-// listed, marked unavailable, so it can still be shown again. The renders are
-// kept until the records, the settings or the locale change: the list's render
-// signature asks for them on every pass.
-let limitUsageItemsCache = null;
-function limitProviderUsageItemRows(providerId) {
-  const records = state.stats?.limits?.providers || [];
-  const locale = currentLocale();
-  const cache = limitUsageItemsCache;
-  if (!cache || cache.records !== records || cache.settings !== state.settings || cache.locale !== locale) {
-    limitUsageItemsCache = { records, settings: state.settings, locale, byProvider: new Map() };
-  }
-  const cached = limitUsageItemsCache.byProvider.get(providerId);
-  if (cached) return cached;
-  const fallbackLabel = (itemId) => limitUsageItemsApi.usageItemFallbackLabel(providerId, itemId);
-  const hidden = limitUsageItemsApi.hiddenUsageItemSet(state.settings?.limitProviderHiddenItems, providerId);
-  const drawn = limitWindowsView.limitProviderUsageItems(records.filter((record) => record?.provider === providerId));
-  const rows = drawn.map(({ id, label }) => ({ id, label: label || fallbackLabel(id), hidden: hidden.has(id), available: true }));
-  const drawnIds = new Set(drawn.map(({ id }) => id));
-  for (const id of hidden) {
-    if (drawnIds.has(id)) continue;
-    const label = fallbackLabel(id) || id;
-    rows.push({ id, label, hidden: true, available: false });
-  }
-  limitUsageItemsCache.byProvider.set(providerId, rows);
-  return rows;
-}
-
-function limitProviderUsageItemsList(providerId, items, reusableInputs = null) {
-  const section = document.createElement('div');
-  section.className = 'limit-provider-usage-items';
-  const head = document.createElement('div');
-  head.className = 'limit-provider-usage-items-head';
-  const title = document.createElement('span');
-  title.className = 'limit-provider-usage-items-title';
-  title.textContent = t('settings.limits.usageItems');
-  head.append(title);
-  if (items.some((item) => item.hidden)) {
-    const restore = document.createElement('button');
-    restore.type = 'button';
-    restore.className = 'reset-appearance-button reset-inline';
-    restore.textContent = '↺';
-    restore.setAttribute('aria-label', t('settings.limits.usageItemsRestore'));
-    restore.addEventListener('click', () => commitLimitProviderHiddenItems(
-      limitUsageItemsApi.restoreUsageItemDefaults(state.settings?.limitProviderHiddenItems, providerId)
-    ));
-    head.append(restore);
-  }
-  const list = document.createElement('div');
-  list.className = 'limit-provider-usage-items-list';
-  for (const entry of items) {
-    const item = document.createElement('label');
-    item.className = 'client-checkbox';
-    const inputKey = `${providerId}:item:${entry.id}`;
-    const existingInput = reusableInputs?.get(inputKey);
-    const input = existingInput || document.createElement('input');
-    input.type = 'checkbox';
-    input.dataset.itemId = entry.id;
-    input.checked = !entry.hidden;
-    if (!existingInput) {
-      input.addEventListener('change', () => commitLimitProviderHiddenItems(
-        limitUsageItemsApi.setUsageItemHidden(state.settings?.limitProviderHiddenItems, providerId, entry.id, !input.checked)
-      ));
-    }
-    const text = document.createElement('span');
-    text.textContent = entry.available ? entry.label : t('settings.limits.usageItemUnavailable', { item: entry.label });
-    item.setAttribute('aria-label', text.textContent);
-    item.append(input, text);
-    list.append(item);
-  }
-  section.append(head, list);
-  return section;
-}
-
-// Applied locally before the write, so a second click made while the first is
-// still in flight builds on it instead of on the value the first replaces.
-function commitLimitProviderHiddenItems(next) {
-  state.settings = { ...state.settings, limitProviderHiddenItems: next };
-  saveSettings({ limitProviderHiddenItems: next }).catch(() => {});
-}
-
-async function onToolTrackingToggle() {
-  // The rendered rows are the *visible* ones, so a search filter would make a
-  // pure read of the DOM silently untrack every tracked client the query hides.
-  // The saved value is the stored selection with the rendered checkboxes
-  // applied over it, ordered by the full display order so an unfiltered toggle
-  // still writes exactly the CSV it wrote before.
-  const rendered = [...els.clientDisplayList.querySelectorAll('input[data-preference="track"]')]
-    .map((cb) => [cb.dataset.client, cb.checked]);
-  const checked = settingsListFilterApi.mergeRenderedSelection(
-    new Set(String(Object.assign({}, state.settings, ...pendingSettingsPatches).clients || '').split(',').filter(Boolean)),
-    rendered,
-    clientDisplayPreferencesApi
-      .orderedClients(KNOWN_CLIENTS, state.settings?.clientDisplayOrder, state.settings?.pinnedClients)
-      .map(({ id }) => id)
-  );
-  await saveSettings({ clients: checked.join(',') });
-  // `clients` is usage-structural, so settings:update schedules a latest-wins
-  // usage reconciliation and the eventual collector runs its own full tick.
-  // Forcing a refresh here would bypass that settling boundary, duplicate the
-  // scan, and drag an all-provider limits refresh along. The extra stats pushes
-  // would then repaint the whole settings panel under the pointer, which is what
-  // made this checkbox stall while the eye and pin next to it did not (#471).
-}
-
-function onQoderTrackingToggle(checked) {
-  const clients = Object.assign({}, state.settings, ...pendingSettingsPatches).clients;
-  const saved = saveSettings({ clients: qoderDisplayApi.setTracked(clients, checked) });
-  if (state.clientHealthExpanded === 'qoder') refillOpenClientHealthPanel();
-  return saved;
-}
-
-async function onQoderPreferenceToggle(key) {
-  const values = key === 'hiddenClients' ? hiddenClientSet() : pinnedClientSet();
-  const remove = key === 'hiddenClients'
-    ? qoderDisplayApi.IDS.every(id => values.has(id))
-    : qoderDisplayApi.IDS.some(id => values.has(id));
-  for (const id of qoderDisplayApi.IDS) {
-    if (remove) values.delete(id); else values.add(id);
-  }
-  await saveSettings({ [key]: [...values].join(','), ...(key === 'pinnedClients' ? { clientDisplayOrder: '' } : {}) });
-}
-
-async function onClientVisibilityToggle(clientId) {
-  const hidden = hiddenClientSet();
-  if (hidden.has(clientId)) hidden.delete(clientId);
-  else hidden.add(clientId);
-  await saveSettings({ hiddenClients: Array.from(hidden).join(',') });
-}
-
-async function onClientPinnedToggle(clientId) {
-  const next = clientDisplayPreferencesApi.togglePinnedClient(state.settings?.pinnedClients, KNOWN_CLIENTS, clientId);
-  await saveSettings({ pinnedClients: next, clientDisplayOrder: '' });
-}
-
-async function onViewVisibilityToggle(viewId) {
-  const hidden = hiddenViewSet();
-  if (hidden.has(viewId)) hidden.delete(viewId);
-  else hidden.add(viewId);
-  await saveSettings({ hiddenViews: Array.from(hidden).join(',') });
-}
-
-async function onProjectVisibilityToggle() {
-  if (state.settings?.projectsEnabled === false) {
-    await setProjectsEnabled(true);
-    await refreshStats({ force: true });
-    return;
-  }
-  await onViewVisibilityToggle('project');
-}
-
-async function onLimitProviderToggle() {
-  // Merged rather than read straight off the DOM, for the same reason as
-  // `onToolTrackingToggle`: a search filter hides rows, and a hidden row's
-  // provider must not be dropped from the saved selection.
-  const rendered = [...els.limitProviderCheckboxes.querySelectorAll('input[type=checkbox]')]
-    .filter((cb) => cb.dataset.provider)
-    .map((cb) => [cb.dataset.provider, cb.checked]);
-  const checked = settingsListFilterApi.mergeRenderedSelection(
-    enabledLimitProviderSet(),
-    rendered,
-    limitProviderOrderApi
-      .orderedLimitProviders(desktopLimitProviders(), state.settings?.limitProviderOrder)
-      .map(({ id }) => id)
-  );
-  if (checked.length === 0 && state.breakdown === 'limits') {
-    setBreakdown('tool');
-  }
-  const absent = limitProviderOrderApi.absentPluginProviders(
-    state.pendingLimitProviderSelection?.limitProviders ?? state.settings?.limitProviders, desktopLimitProviders());
-  const patch = { limitProviders: [...checked, ...absent].join(','), limitsEnabled: checked.length > 0 || absent.length > 0 };
-  // LimitsRuntime publishes its reconfigured snapshot synchronously before the
-  // main process can send settings:push. Keep the renderer on the user's new
-  // selection so that intervening stats frames cannot rebuild this checkbox
-  // from the previous settings and visibly re-check it.
-  const revision = ++state.limitProviderSelectionRevision;
-  state.pendingLimitProviderSelection = { revision, ...patch };
-  try {
-    await saveSettings(patch);
-    clearDisabledLimitProviderPendingChecks(new Set(checked));
-    // settings:update reconfigures LimitsRuntime immediately. Its existing
-    // snapshot and the newly enabled provider's eventual result arrive through
-    // the normal stats push, so a forced usage + all-provider refresh here only
-    // replaces stable account summaries with an interim snapshot and duplicates
-    // collection work.
-  } finally {
-    if (state.pendingLimitProviderSelection?.revision === revision) {
-      const wasLimitsAvailable = limitViewAvailable();
-      state.pendingLimitProviderSelection = null;
-      renderLimitProviderCheckboxes();
-      if (wasLimitsAvailable !== limitViewAvailable()) {
-        renderViewPreferences();
-        renderSettingsSummaries();
-      }
-    }
-  }
-}
-
-// The saved order covers every provider; only the enabled group is reordered
-// on screen. See `mergeSubsetOrder`.
-function limitProviderOrderWithEnabled(order) {
-  const full = limitProviderOrderApi.normalizeLimitProviderOrder(state.settings?.limitProviderOrder, desktopLimitProviders());
-  const merged = settingsListFilterApi.mergeSubsetOrder(full, order);
-  return limitProviderOrderApi.preserveAbsentPluginOrder(state.settings?.limitProviderOrder, merged, desktopLimitProviders()).join(',');
-}
-
-function enabledLimitProviderOrder() {
-  const enabled = enabledLimitProviderSet();
-  return limitProviderOrderApi.normalizeLimitProviderOrder(state.settings?.limitProviderOrder, desktopLimitProviders())
-    .filter(id => enabled.has(id));
-}
-
-async function onLimitProviderMove(providerId, direction) {
-  const from = enabledLimitProviderOrder().indexOf(providerId);
-  if (from >= 0) await onLimitProviderReorder(providerId, from + (direction === 'up' ? -1 : 1));
-}
-
-async function onLimitProviderReorder(providerId, targetIndex) {
-  const order = enabledLimitProviderOrder();
-  const from = order.indexOf(providerId);
-  const to = Math.max(0, Math.min(order.length - 1, Number(targetIndex) || 0));
-  if (from < 0 || from === to) return;
-  order.splice(from, 1);
-  order.splice(to, 0, providerId);
-  await saveSettings({ limitProviderOrder: limitProviderOrderWithEnabled(order) });
-}
-
-// Settings reorder only the views in the switcher; hidden ones keep their slots.
-function shownViewDisplayOrder() {
-  const orderValue = effectiveViewDisplayOrderValue();
-  const order = viewDisplayPreferencesApi.normalizeViewDisplayOrder(orderValue, VIEW_DISPLAY_OPTIONS);
-  const disabled = new Set(disabledViewIds());
-  const shown = viewDisplayPreferencesApi.visibleViewOrder({
-    views: VIEW_DISPLAY_OPTIONS,
-    orderValue,
-    hiddenValue: state.settings?.hiddenViews,
-    availableIds: order.filter((id) => !disabled.has(id))
-  });
-  return { order, shown };
-}
-
-async function onViewDisplayMove(viewId, direction) {
-  const { shown } = shownViewDisplayOrder();
-  await onViewDisplayReorder(viewId, shown.indexOf(viewId) + (direction === 'up' ? -1 : 1));
-}
-
-async function onViewDisplayReorder(viewId, targetIndex) {
-  const { order, shown } = shownViewDisplayOrder();
-  const from = shown.indexOf(viewId);
-  const target = Math.max(0, Math.min(shown.length - 1, targetIndex));
-  if (from < 0 || target === from) return;
-  shown.splice(from, 1);
-  shown.splice(target, 0, viewId);
-  await saveSettings({ viewDisplayOrder: settingsListFilterApi.mergeSubsetOrder(order, shown).join(',') });
-}
-
-async function onHomeModuleVisibilityToggle(moduleId) {
-  const hidden = hiddenHomeModuleSet();
-  if (hidden.has(moduleId)) hidden.delete(moduleId);
-  else hidden.add(moduleId);
-  await saveSettings({ hiddenHomeModules: Array.from(hidden).join(',') });
-  renderHomeIfVisible();
-}
-
-async function onHomeModuleMove(moduleId, direction) {
-  const next = homeModulePreferencesApi.moveHomeModuleOrder(state.settings?.homeModuleOrder, homeModuleOptions(), moduleId, direction);
-  await saveSettings({ homeModuleOrder: next });
-  renderHomeIfVisible();
-}
-
-async function onHomeModuleReorder(moduleId, targetIndex) {
-  const current = homeModulePreferencesApi.normalizeHomeModuleOrder(state.settings?.homeModuleOrder, homeModuleOptions()).join(',');
-  const next = homeModulePreferencesApi.reorderHomeModuleOrder(state.settings?.homeModuleOrder, homeModuleOptions(), moduleId, targetIndex);
-  if (next === current) return;
-  await saveSettings({ homeModuleOrder: next });
-  renderHomeIfVisible();
-}
-
-async function resetHomeModuleOrder() {
-  // Resetting the built-in order keeps placed plugin views, after the built-ins.
-  const pluginModules = homeModulePreferencesApi.normalizeHomeModuleOrder(state.settings?.homeModuleOrder, HOME_MODULE_OPTIONS)
-    .filter((id) => homeModulePreferencesApi.isPluginModuleId(id));
-  await saveSettings({ homeModuleOrder: [homeModulePreferencesApi.DEFAULT_HOME_MODULE_ORDER, ...pluginModules].join(',') });
-  renderHomeIfVisible();
-}
-
-function hiddenServiceProviderSet() {
-  return new Set(serviceStatusProviderPreferencesApi.normalizeHidden(state.settings?.hiddenServiceProviders, SERVICE_PROVIDER_OPTIONS).split(',').filter(Boolean));
-}
-
-async function onServiceProviderVisibilityToggle(providerId) {
-  const hidden = hiddenServiceProviderSet();
-  const showing = hidden.has(providerId);
-  if (showing) hidden.delete(providerId);
-  else hidden.add(providerId);
-  await saveSettings({ hiddenServiceProviders: Array.from(hidden).join(',') });
-  if (showing) await refreshServiceStatus({ force: true });
-}
-
-async function onServiceProviderMove(providerId, direction) {
-  const next = serviceStatusProviderPreferencesApi.moveOrder(state.settings?.serviceProviderDisplayOrder, SERVICE_PROVIDER_OPTIONS, providerId, direction);
-  await saveSettings({ serviceProviderDisplayOrder: next });
-}
-
-async function onServiceProviderReorder(providerId, targetIndex) {
-  const current = serviceStatusProviderPreferencesApi.normalizeOrder(state.settings?.serviceProviderDisplayOrder, SERVICE_PROVIDER_OPTIONS).join(',');
-  const next = serviceStatusProviderPreferencesApi.reorderOrder(state.settings?.serviceProviderDisplayOrder, SERVICE_PROVIDER_OPTIONS, providerId, targetIndex);
-  if (next === current) return;
-  await saveSettings({ serviceProviderDisplayOrder: next });
-}
-
-async function onHomeLimitProviderVisibilityToggle(providerId) {
-  const hidden = hiddenHomeLimitProviderSet();
-  if (hidden.has(providerId)) hidden.delete(providerId);
-  else hidden.add(providerId);
-  await saveSettings({ hiddenHomeLimitProviders: [...hidden, ...limitProviderOrderApi.absentPluginProviders(state.settings?.hiddenHomeLimitProviders, desktopLimitProviders())].join(',') });
-  renderHomeIfVisible();
-}
-
-async function onHomeLimitProviderMove(providerId, direction) {
-  const next = limitProviderOrderApi.moveLimitProvider(homeLimitProviderOrderValue(), desktopLimitProviders(), providerId, direction);
-  await saveSettings({ homeLimitProviderOrder: limitProviderOrderApi.preserveAbsentPluginOrder(homeLimitProviderOrderValue(), next.split(','), desktopLimitProviders()).join(',') });
-  renderHomeIfVisible();
-}
-
-async function onHomeLimitProviderReorder(providerId, targetIndex) {
-  const current = limitProviderOrderApi.normalizeLimitProviderOrder(homeLimitProviderOrderValue(), desktopLimitProviders()).join(',');
-  const next = limitProviderOrderApi.reorderLimitProvider(homeLimitProviderOrderValue(), desktopLimitProviders(), providerId, targetIndex);
-  if (next === current) return;
-  await saveSettings({ homeLimitProviderOrder: limitProviderOrderApi.preserveAbsentPluginOrder(homeLimitProviderOrderValue(), next.split(','), desktopLimitProviders()).join(',') });
-  renderHomeIfVisible();
-}
-
-async function resetHomeLimitProviderOrder() {
-  await saveSettings({ homeLimitProviderOrder: '' });
-  renderHomeIfVisible();
-}
-
-async function resetServiceProviderOrder() {
-  await saveSettings({ serviceProviderDisplayOrder: '' });
-}
-
-async function onPreferenceReorder(kind, id, targetIndex) {
-  if (kind === 'view') await onViewDisplayReorder(id, targetIndex);
-  else if (kind === 'homeModule') await onHomeModuleReorder(id, targetIndex);
-  else if (kind === 'homeLimitProvider') await onHomeLimitProviderReorder(id, targetIndex);
-  else if (kind === 'statusProvider') await onServiceProviderReorder(id, targetIndex);
-  else await onLimitProviderReorder(id, targetIndex);
-}
-
-function onPreferenceOrderKeydown(event, kind, id) {
-  const moves = { ArrowUp: 'up', ArrowDown: 'down' };
-  if (kind === 'client' && ['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key)) {
-    event.preventDefault();
-    const ordered = clientDisplayPreferencesApi.orderedClients(KNOWN_CLIENTS, state.settings?.clientDisplayOrder, state.settings?.pinnedClients).map(client => client.id);
-    const order = qoderDisplayApi.displayPreference(ordered.join(','), false).split(',');
-    // Only the tracked group is ordered on screen; see `mergeSubsetOrder`.
-    const tracked = order.filter(clientRowTracked);
-    const from = tracked.indexOf(id);
-    let target = event.key === 'Home' ? 0 : event.key === 'End' ? tracked.length - 1 : from + (event.key === 'ArrowUp' ? -1 : 1);
-    const pinned = qoderDisplayApi.displayPreference([...pinnedClientSet()].join(','), false).split(',').filter(client => tracked.includes(client));
-    if (!clientDisplayPreferencesApi.hasCustomDisplayOrder(state.settings?.clientDisplayOrder) && pinned.includes(id)) {
-      target = Math.max(0, Math.min(pinned.length - 1, target));
-    }
-    if (from < 0 || target < 0 || target >= tracked.length || target === from) return;
-    tracked.splice(from, 1);
-    tracked.splice(target, 0, id);
-    const patch = qoderDisplayApi.orderCommit(settingsListFilterApi.mergeSubsetOrder(order, tracked), KNOWN_CLIENTS, state.settings?.clientDisplayOrder, state.settings?.pinnedClients, id);
-    void saveSettings(patch);
-    return;
-  }
-  if (moves[event.key]) {
-    event.preventDefault();
-    if (kind === 'view') void onViewDisplayMove(id, moves[event.key]);
-    else if (kind === 'homeModule') void onHomeModuleMove(id, moves[event.key]);
-    else if (kind === 'homeLimitProvider') void onHomeLimitProviderMove(id, moves[event.key]);
-    else if (kind === 'statusProvider') void onServiceProviderMove(id, moves[event.key]);
-    else void onLimitProviderMove(id, moves[event.key]);
-    return;
-  }
-  if (event.key === 'Home' || event.key === 'End') {
-    event.preventDefault();
-    const targetIndex = event.key === 'Home' ? 0 : Number.MAX_SAFE_INTEGER;
-    void onPreferenceReorder(kind, id, targetIndex);
-  }
-}
-
-async function resetClientDisplayOrder() {
-  await saveSettings({ clientDisplayOrder: '', pinnedClients: '' });
-}
-
-async function resetViewDisplayOrder() {
-  await saveSettings({ viewDisplayOrder: '' });
 }
 
 function preserveSettingsPanelScroll(callback) {
@@ -16839,32 +10230,17 @@ function preserveSettingsPanelScroll(callback) {
   return result;
 }
 
-function setSyncContentEditError(patch, error) {
-  const conflict = window.TokenMonitorSyncContentForm.isConflictError(error);
-  for (const [changed, id] of [
-    [patch.modelAliases !== undefined || patch.modelAliasGrouping !== undefined, 'modelAliasesError'],
-    [patch.customModelPricing !== undefined, 'customPricingSyncError']
-  ]) {
-    if (!changed) continue;
-    const node = document.getElementById(id);
-    if (!node) continue;
-    node.textContent = conflict ? t('settings.sync.content.conflict') : '';
-    node.classList.toggle('hidden', !conflict);
-  }
-}
+async function saveSettings(patch) {
 
-async function saveSettings(patch, syncContentBase) {
-  setSyncContentEditError(patch, null);
   for (const key of Object.keys(patch)) delete appearancePreview[key];
   const settingsPushRevision = state.settingsPushRevision;
   let next;
   pendingSettingsPatches.add(patch);
   try {
-    next = await window.tokenMonitor.updateSettings(syncContentForm?.decoratePatch(patch, syncContentBase) || patch);
+    next = await window.tokenMonitor.updateSettings(patch);
   } catch (error) {
     pendingSettingsPatches.delete(patch);
-    syncContentForm?.reportSettingsError(error);
-    setSyncContentEditError(patch, error);
+
     console.error('Could not persist settings:', error);
     try { state.settings = await window.tokenMonitor.getSettings(); } catch (_) {}
     const trackingScanPending = String(error?.message || '').includes('tracking-scan-pending');
@@ -16891,7 +10267,8 @@ async function saveSettings(patch, syncContentBase) {
 // whether the renderer sent it as a patch or as an account credential command.
 function applyPersistedSettings(next, settingsPushRevision) {
   setRendererSettings(next);
-  void refreshAccountSlotPanels();
+  void refreshAccountOrder();
+
   applyEffectiveCurrencyRates();
   // settings:update broadcasts the normalized settings before resolving the
   // IPC request. The push already ran the full sync; repeating it when the
@@ -16946,21 +10323,6 @@ window.addEventListener('blur', () => {
   if (state.viewSwitcherOpen) setViewSwitcherOpen(false);
 });
 
-function renderNotchPageChoices() {
-  window.TokenMonitorNotchPageSettings?.render({ document, container: document.getElementById('notchPageChoices'),
-    settings: state.settings, catalog: state.pluginCatalog, t,
-    resetButton: document.getElementById('resetNotchPageOrderButton'),
-    save: async patch => { await saveSettings(patch); },
-    place: async (ref, placed) => { await pluginApi.place(ref, 'notch', placed); },
-    pluginIcon: (name, identityIcon, presentation) => window.TokenMonitorPluginViews?.navigationIcon(document, { icon: name, identityIcon, presentation }, 14),
-    createRowDrag: config => rowDragControllerApi.createRowDragController({
-      dragSort: verticalDragSortApi, getScrollPanel: () => els.settingsPanel,
-      preserveScroll: preserveSettingsPanelScroll, ...config
-    }),
-    formatError: error => window.TokenMonitorPluginSettings.actionErrorMessage(error, t)
-  });
-}
-
 // ---- Plugins -------------------------------------------------------------
 // The catalog (from main) decides which plugin views exist; the view host
 // paints resolved views into Home and reports what is visible, so main only
@@ -16972,8 +10334,6 @@ pluginViewHost = pluginViewsApi && pluginBridge ? pluginViewsApi.createPluginVie
   t,
   services: {
     app: window.tokenMonitor,
-    updatesBlocked: ids => pluginSettingsPanel?.blocksUpdate(ids) === true,
-    setUpdatingPlugins: (ids, updating) => pluginSettingsPanel?.setUpdatingPlugins(ids, updating),
     native: {
       quota: limitWindowsView,
       credentials: call => window.TokenMonitorPluginCredentials.create({ document, call, t, localize: value => window.TokenMonitorPluginLocalized.localize(value, state.settings?.language),
@@ -16994,24 +10354,6 @@ pluginViewHost = pluginViewsApi && pluginBridge ? pluginViewsApi.createPluginVie
     && (surface === 'settings' ? isSettingsPanelOpen() : !isSettingsPanelOpen()
       || (surface === 'page' && Boolean(container?.closest('#pluginMainPanel'))))
 }) : null;
-const pluginLimitSettings = pluginViewHost ? window.TokenMonitorPluginLimitSettings.create({
-  document, host: pluginViewHost,
-  getModules: () => state.pluginCatalog?.limits?.modules || [],
-  getView: module => state.pluginCatalog?.plugins?.find(plugin => plugin.id === module.pluginId && plugin.status === 'active')?.views?.find(view => view.id === module.settingsView && view.surfaces.includes('settings')),
-  isVisible: (module, container) => container.isConnected && isSettingsSurfaceVisible()
-    && state.settingsSections?.limits && state.limitProviderSettingsExpanded === module.id
-    && !container.closest('.is-filtered-out, .settings-list-group.hidden')
-}) : null;
-if (pluginLimitSettings) {
-  new MutationObserver(records => {
-    if (records.some(({ target }) => target === els.shell || target === els.settingsPanel
-      || target === document.getElementById('limitsSettingsDetails')
-      // Rows sit in the list or, when disabled, in its collapsible group.
-      || target.id === 'limitProviderDisabledGroup'
-      || (els.limitProviderCheckboxes.contains(target) && (target.classList.contains('limit-provider-row')
-        || (target.classList.contains('accordion-animated-container') && target.parentElement?.classList.contains('limit-provider-row')))))) pluginLimitSettings.reconcile();
-  }).observe(els.shell, { subtree: true, attributes: true, attributeFilter: ['class'] });
-}
 pluginContent = pluginViewHost ? window.TokenMonitorPluginContent.create({ document,
   host: { mount: (container, view, context) => pluginViewHost.mount(container, view.ref, 'page', context), unmount: container => pluginViewHost.unmount(container) },
   getViews: () => (state.pluginCatalog?.plugins || []).filter(plugin => plugin.status === 'active').flatMap(plugin => plugin.views || []),
@@ -17029,7 +10371,6 @@ let pluginLimitReadingsKey = '';
 function applyPluginCatalog(list) {
   if (!list) return list;
   state.pluginCatalog = list;
-  pluginLimitSettings?.reconcile();
   // Home and the theme chips depend only on which plugins and views are
   // active; process metrics refresh every few seconds and must not re-render.
   const readingsKey = JSON.stringify(list.limits?.providers);
@@ -17040,31 +10381,24 @@ function applyPluginCatalog(list) {
   if (key !== pluginCatalogKey) {
     pluginCatalogKey = key;
     state.limitProviderRenderSignature = '';
-    if (isSettingsSurfaceVisible()) renderLimitProviderCheckboxes();
     render();
     renderViewSwitcher();
-    renderThemePresetChips();
-    renderNotchPageChoices();
     renderFloatingBubbleContent();
     syncPluginLimitsDemand();
     void deliverTrayProviderIcons();
-    if (isSettingsSurfaceVisible()) preserveSettingsPanelScroll(renderViewPreferences);
   } else if (readingsChanged) {
     state.limitProviderRenderSignature = '';
     if (state.breakdown === 'limits') renderLimits();
     renderHomeIfVisible();
     renderFloatingBubbleContent();
     void maybeUpdateBarsIcon();
-    if (isSettingsSurfaceVisible()) renderLimitProviderCheckboxes();
   }
-  refreshPluginLimitCredentialStatuses();
   return list;
 }
 
 async function loadPluginCatalog() {
   try {
     const list = applyPluginCatalog(await pluginBridge.list());
-    try { applyPluginCatalogUpdates(await pluginBridge.catalog()); } catch (_) {}
     return list;
   }
   catch (error) {
@@ -17075,79 +10409,9 @@ async function loadPluginCatalog() {
   }
 }
 
-function applyPluginCatalogUpdates(catalog) {
-  pluginUpdateCount = catalog.entries.filter(entry => entry.status === 'update').length;
-  renderSettingsSummaries();
-  return catalog;
-}
-
-pluginApi = pluginBridge ? {
-  list: loadPluginCatalog,
-  forgetCredentials: id => pluginBridge.forgetCredentials(id),
-  orderContent: async (target, refs) => applyPluginCatalog(await window.tokenMonitorTrustedPlugins.orderContent(target, refs)),
-  selectContent: async (target, ref) => applyPluginCatalog(await window.tokenMonitorTrustedPlugins.selectContent(target, ref)),
-  setEnabled: async (id, enabled, initialSetup) => applyPluginCatalog(await pluginBridge.setEnabled(id, enabled, initialSetup)),
-  setBackground: async (id, enabled) => applyPluginCatalog(await pluginBridge.setBackground(id, enabled)),
-  restart: async (id) => applyPluginCatalog(await pluginBridge.restart(id)),
-  reload: async () => applyPluginCatalog(await pluginBridge.reload()),
-  place: async (ref, surface, placed) => applyPluginCatalog(await pluginBridge.place(ref, surface, placed)),
-  openPage: async ref => {
-    const page = pluginPageOptions().find(page => page.ref === ref);
-    if (!page) throw new Error(t('plugins.page.enableFirst'));
-    openViewFromTray(page.id);
-    document.querySelector('#pluginPageHeading .plugin-main-heading:not(.hidden) h2')?.focus({ preventScroll: true });
-  },
-  getSettings: id => pluginBridge.getSettings(id),
-  updateSettings: (id, input) => pluginBridge.updateSettings(id, input),
-  catalog: async () => applyPluginCatalogUpdates(await pluginBridge.catalog()),
-  recover: async id => applyPluginCatalog(await pluginBridge.recover(id)),
-  discoverCatalog: async force => applyPluginCatalogUpdates(await pluginBridge.discoverCatalog(force)),
-  catalogDetails: (source, id) => pluginBridge.catalogDetails(source, id),
-  closeCatalogDetails: () => pluginBridge.closeCatalogDetails(),
-  catalogReadmeImage: (documentId, index) => pluginBridge.catalogReadmeImage(documentId, index),
-  configureUpdates: async (id, value) => applyPluginCatalogUpdates(await pluginBridge.configureUpdates(id, value)),
-  catalogPreview: (source, id, version) => pluginBridge.catalogPreview(source, id, version),
-  addSource: async input => applyPluginCatalogUpdates(await pluginBridge.addSource(input)),
-  refreshSource: async id => applyPluginCatalogUpdates(await pluginBridge.refreshSource(id)),
-  removeSource: async id => applyPluginCatalogUpdates(await pluginBridge.removeSource(id)),
-  importPackage: kind => pluginBridge.importPackage(kind),
-  install: async (token, options) => applyPluginCatalog(await pluginBridge.install(token, options)),
-  cancelInstall: token => pluginBridge.cancelInstall(token),
-  rollback: async id => applyPluginCatalog(await pluginBridge.rollback(id)),
-  uninstall: async (id, options) => applyPluginCatalog(await pluginBridge.uninstall(id, options)),
-  openFolder: () => pluginBridge.openFolder()
-} : null;
-
-pluginSettingsPanel = pluginApi && window.TokenMonitorPluginSettings
-  ? window.TokenMonitorPluginSettings.createPluginSettingsPanel({
-    mountSettings: (container, view) => pluginViewHost.mount(container, view.ref, 'settings', { descriptor: view }),
-    unmountSettings: container => pluginViewHost.unmount(container),
-    document,
-    container: document.getElementById('pluginSettingsList'),
-    t,
-    api: pluginApi,
-    getLocale: currentLocale,
-    onOpenExternal: (url) => window.tokenMonitor.openExternal(url),
-    onCopyText: (text) => window.tokenMonitor.copyText(text),
-    setDetailTooltip: limitWindowsView.setDetailTooltip,
-    onApplySkin: (skin) => queueAppearanceColorChange(() => applyPluginSkin(skin)),
-    onPlaced: () => renderSettingsSummaries(),
-    getEnabled: () => state.settings.pluginsEnabled !== false,
-    onSetEnabled: async (enabled) => {
-      await saveSettings({ pluginsEnabled: enabled });
-      renderSettingsSummaries();
-      return pluginApi.list();
-    }
-  }) : null;
-
 async function refreshPluginCatalog() {
-  if (!pluginApi) return;
-  if (state.settingsSections?.plugins && pluginSettingsPanel && !pluginSettingsPanel.isInteracting()) {
-    await pluginSettingsPanel.refresh();
-    renderSettingsSummaries();
-    return;
-  }
-  try { await pluginApi.list(); } catch (_) {}
+  if (!pluginBridge) return;
+  try { await loadPluginCatalog(); } catch (_) {}
 }
 
 // The tray bitmap has no DOM to observe, so its demand is the plugin items in
@@ -17168,45 +10432,6 @@ function pluginTrayViews(layout) {
     views[ref] = pluginViewHost?.state('tray', ref) || null;
   }
   return views;
-}
-
-async function applyPluginSkin(skin) {
-  // Main resolves the active author manifest and commits palette + tokens
-  // together. Never send the renderer's copy of the skin as trusted settings.
-  await saveSettings({ pluginSkinRef: skin.ref });
-  buildAppearanceColorControls();
-  renderSettingsSummaries();
-}
-
-async function applyAppearancePluginSkin(skin, chip) {
-  const container = els.themePresetChips;
-  if (container.getAttribute('aria-busy') === 'true') return;
-  container.querySelector('.plugin-action-error')?.remove();
-  for (const control of container.querySelectorAll('button')) control.removeAttribute('aria-describedby');
-  const skinKey = JSON.stringify(skin);
-  let settingsRevision;
-  const restoreFocus = document.activeElement === chip;
-  container.setAttribute('aria-busy', 'true');
-  try {
-    await queueAppearanceColorChange(() => {
-      settingsRevision = state.settingsPushRevision;
-      return applyPluginSkin(skin);
-    });
-  }
-  catch (error) {
-    // saveSettings refreshes the form before rethrowing. Reattach to the same
-    // skin after that refresh, but discard failures from superseded settings.
-    if (state.settingsPushRevision !== settingsRevision) return;
-    const target = container.contains(chip) ? chip
-      : [...container.querySelectorAll('button')].find(control => control.dataset.pluginSkin === skinKey);
-    if (!target) return;
-    const notice = document.createElement('p'); notice.className = 'plugin-action-error';
-    notice.id = 'theme-plugin-skin-error';
-    notice.setAttribute('role', 'alert'); notice.setAttribute('aria-atomic', 'true');
-    notice.textContent = window.TokenMonitorPluginSettings.actionErrorMessage(error, t);
-    target.setAttribute('aria-describedby', notice.id); container.append(notice);
-    if (restoreFocus && (document.activeElement === document.body || document.activeElement === chip)) target.focus({ preventScroll: true });
-  } finally { container.setAttribute('aria-busy', 'false'); }
 }
 
 if (pluginBridge) {
@@ -17260,24 +10485,19 @@ async function init() {
     void maybeUpdateBarsIcon();
     void deliverTrayProviderIcons();
   };
-  let notchCapabilitiesSeeded = false;
-  window.tokenMonitor.onNotchCapabilitiesPush?.((value) => {
-    notchCapabilitiesSeeded = true;
-    state.notchCapabilities = value;
-    syncNotchCapabilities();
-  });
+
   window.tokenMonitor.onSystemUiThemePush?.((payload) => applySystemUiTheme(payload?.dark === true));
   try { state.appInfo = await window.tokenMonitor.getAppInfo?.(); } catch (_) {}
   setupSettingResets();
-  if (!notchCapabilitiesSeeded) state.notchCapabilities = state.appInfo?.notchCapabilities || null;
-  syncNotchCapabilities();
+
   // Seeding assigns directly: the rest of init delivers both icon sets anyway,
   // and settings have not loaded yet, so repainting from here would only churn.
   if (!systemUiThemeSeeded) state.systemDarkUi = state.appInfo?.systemDarkUi === true;
-  if (els.aboutVersion) els.aboutVersion.textContent = state.appInfo?.version ? `v${state.appInfo.version}` : '—';
+
   state.settings = await window.tokenMonitor.getSettings();
+  await refreshAccountOrder();
   if (state.settings.periodTabOrder?.length) ensureVisiblePeriod(state.settings.periodTabOrder);
-  await refreshAccountSlotPanels();
+
   // Local appearance is sufficient for first reveal. Plugin discovery, sync,
   // updater and stats queries below must not hold the window off screen.
   // Tray startup also needs its saved appearance prepared before native show.
@@ -17305,10 +10525,9 @@ async function init() {
     if (document.hidden) signalAppearanceReady();
     else requestAnimationFrame(() => requestAnimationFrame(signalAppearanceReady));
   }
-  try { await pluginApi?.list(); } catch (_) {}
+  await refreshPluginCatalog();
   syncPluginTrayDemand();
-  syncContentForm?.syncSettings();
-  await syncContentForm?.refresh(false);
+
   applyEffectiveCurrencyRates();
   deliverTrayProviderIcons();
 
@@ -17319,11 +10538,9 @@ async function init() {
   }
   syncSettingsForm();
   initialSettingsApplied = true;
-  diagnosticsPanel?.render();
+
   publishViewState();
-  await refreshHubInfo();
-  void refreshHubBuildStatus();
-  await refreshTokscaleStatus();
+
   restartTimer();
   try {
     const status = await window.tokenMonitor.getStreamStatus?.();
@@ -17332,7 +10549,6 @@ async function init() {
       state.mode = status.mode || state.mode;
       state.streamFailure = status.connected ? null : (status.reason ? { reason: status.reason, detail: status.detail ?? null } : null);
       setLiveDot(state.streamConnected);
-      renderSyncPanel();
     }
   } catch (_) {}
   await refreshStats();
@@ -17423,17 +10639,6 @@ els.monthPeriodMenu?.addEventListener('keydown', (event) => {
   });
 });
 
-async function saveDefaultUsageRange(value) {
-  const selection = fixedPeriodRangesApi.normalizeMonthMode(value);
-  state.settings.periodMonthMode = selection;
-  if (fixedPeriodRangesApi.slotForSelection(state.period) === 'month' && setPeriod(selection)) followOpenSessionToPeriod();
-  syncPeriodTabs();
-  render();
-  await saveSettings({ periodMonthMode: selection });
-}
-
-els.periodMonthModeInput?.addEventListener('change', () => saveDefaultUsageRange(els.periodMonthModeInput.value));
-
 document.addEventListener('click', (event) => {
   if (!state.periodMenuOpen) return;
   if (els.monthPeriodMenu?.contains(event.target) || els.monthPeriodTab?.contains(event.target)) return;
@@ -17472,16 +10677,8 @@ els.settingsButton.addEventListener('click', (event) => {
   // caught up when it opens, because its renderers idle while it is closed.
   if (settingsOpen) {
     hideHomeTrendTooltip();
-    resetMainViewSettings();
+
     syncSettingsForm();
-  } else {
-    syncModeSelect?.close();
-    syncContentForm?.closeHelp();
-    appearanceColorPicker.close();
-    displaySettings?.close();
-    resetSettingsListSearch();
-    stopWindowShortcutRecording();
-    state.untrackedWithDataProbed = null;
   }
   els.shell.classList.toggle('settings-open', settingsOpen);
   syncLiveTokenRateFooterState();
@@ -17490,132 +10687,14 @@ els.settingsButton.addEventListener('click', (event) => {
   els.shell.style.transform = 'translateZ(0)';
   requestAnimationFrame(() => { els.shell.style.transform = ''; });
   ensureServiceStatusTicker();
-  if (settingsOpen && state.settingsSections?.general) void refreshAboutStars();
-});
-els.saveSettingsButton.addEventListener('click', async () => {
-  if (hubSaveBusy || !hubDraftHasChanges()) return;
-  hubSaveBusy = true;
-  hubSaveError = false;
-  syncHubConnectionUi();
-  syncHubSaveButton();
-  try {
-    const submittedEditRevision = clientConnectionEditRevision;
-    const submittedHubFields = hubDraftValuesFromInputs();
-    const patch = { ...submittedHubFields };
-    if (state.settings?.hubMode === 'client' && els.hubProfileNameInput) {
-      patch.hubProfileAction = { type: hubProfileAdding ? 'add' : 'save', name: els.hubProfileNameInput.value };
-    }
-    if (Object.prototype.hasOwnProperty.call(submittedHubFields, 'hubHostPort')) {
-      patch.hubHostPort = Number(submittedHubFields.hubHostPort) || 17321;
-    }
-    const submittedHubRevisions = Object.fromEntries(
-      Object.keys(submittedHubFields).map((field) => [field, hubDraftRevisions[field]])
-    );
-    hubSaveInFlightRevisions = submittedHubRevisions;
-    try {
-      await saveSettings(patch);
-    } catch (_) {
-      hubSaveError = true;
-      return;
-    }
-    if (patch.hubProfileAction) {
-      hubProfileAdding = false;
-      hubProfileNameDraft = null;
-    }
-    reconcileHubDraftsAfterSave(submittedHubFields, submittedHubRevisions);
-    finishClientConnectionSave(submittedHubRevisions, submittedEditRevision);
-    await refreshHubInfo();
-    void refreshHubBuildStatus();
-    await refreshStats();
-  } finally {
-    hubSaveInFlightRevisions = null;
-    hubSaveBusy = false;
-    syncHubDraftFields();
-    syncHubSaveButton();
-  }
-});
 
-// While a Hub switch is in flight the fields still hold the previous Hub.
-els.syncConnectionEdit?.addEventListener('click', () => {
-  if (!hubSaveBusy) beginClientConnectionEdit({ focus: true });
-});
-els.syncConnectionCancel?.addEventListener('click', cancelClientConnectionEdit);
-
-els.hubProfileNameInput?.addEventListener('input', () => {
-  const savedName = state.settings?.hubProfiles?.find(profile => profile.id === state.settings?.activeHubProfileId)?.name || '';
-  hubProfileNameDraft = els.hubProfileNameInput.value === savedName ? null : els.hubProfileNameInput.value;
-  beginClientConnectionEdit();
-  syncHubSaveButton();
-});
-function beginHubProfileAdd() {
-  if (hubSaveBusy || clientConnectionEditing || clientConnectionHasDraft()) return;
-  hubProfileAdding = true;
-  hubProfileNameDraft = '';
-  els.hubProfileNameInput.value = '';
-  for (const field of ['hubUrl', 'secret']) {
-    const inputId = HUB_DRAFT_FIELDS.find(([name]) => name === field)[1];
-    els[inputId].value = '';
-    markHubDraftDirty(field);
-  }
-  beginClientConnectionEdit();
-  syncHubDraftFields();
-  els.hubProfileNameInput.focus({ preventScroll: true });
-}
-
-async function changeHubProfile(action) {
-  if (hubSaveBusy || clientConnectionEditing || clientConnectionHasDraft()) return;
-  hubSaveBusy = true;
-  hubSaveError = false;
-  syncHubConnectionUi();
-  syncHubSaveButton();
-  try {
-    await saveSettings({ hubProfileAction: action });
-    await refreshHubInfo();
-    void refreshHubBuildStatus();
-    await refreshStats();
-  } catch (_) {
-    hubSaveError = true;
-  } finally {
-    hubSaveBusy = false;
-    syncHubDraftFields();
-  }
-}
-els.hubProfileSelect?.addEventListener('change', () => {
-  const value = els.hubProfileSelect.value;
-  if (value === HUB_PROFILE_ADD_VALUE) {
-    els.hubProfileSelect.value = state.settings?.activeHubProfileId || '';
-    beginHubProfileAdd();
-  } else if (value !== state.settings?.activeHubProfileId) {
-    void changeHubProfile({ type: 'select', id: value });
-  }
-});
-els.hubProfileRemove?.addEventListener('click', async () => {
-  if (hubSaveBusy) return;
-  // Remove discards the open edit of the profile being removed.
-  cancelClientConnectionEdit();
-  await changeHubProfile({ type: 'delete', id: state.settings?.activeHubProfileId });
-});
-
-els.hubModeOptions.addEventListener('change', async (event) => {
-  const target = event.target;
-  if (target !== els.hubModeOptions) return;
-  if (target.value === 'icloud' && state.appInfo?.platform !== 'darwin') {
-    syncHubModeUi();
-    return;
-  }
-  // A failed save belongs to the mode it was made in.
-  hubSaveError = false;
-  syncHubConnectionUi();
-  await saveSettings({ hubMode: target.value });
-  await refreshHubInfo();
-  void refreshHubBuildStatus();
-  await refreshStats();
 });
 
 // Both, not just the mark: either one reveals the reading on hover, so a click or hold that
 // only worked on one of them would leave the other looking broken. The suppression listener
 // must be registered before the existing toggle listener so a long hold does not also toggle
 // the persisted speed/burn framing when its pointerup synthesizes a click.
+
 els.appTitleMark?.addEventListener('pointerdown', startTokenRateBoost);
 els.liveDot?.addEventListener('pointerdown', startTokenRateBoost);
 els.appTitleMark?.addEventListener('lostpointercapture', (event) => {
@@ -17631,435 +10710,17 @@ els.appTitleMark?.addEventListener('click', suppressTokenRateClickAfterHold);
 els.liveDot?.addEventListener('click', suppressTokenRateClickAfterHold);
 els.appTitleMark?.addEventListener('click', toggleTokenRateMode);
 els.liveDot?.addEventListener('click', toggleTokenRateMode);
+els.liveTokenRate?.addEventListener('click', toggleTokenRateMode);
 if (els.liveTokenRate && els.liveTokenRateCard && els.liveTokenRateCardBody) {
   bindLiveTokenRateCard(els.liveTokenRate, els.liveTokenRateCard, els.liveTokenRateCardBody, () => renderLiveTokenRate(true));
 }
-els.liveTokenRate?.addEventListener('click', toggleTokenRateMode);
 
 els.languageInput?.addEventListener('change', async () => {
   await saveSettings({ language: els.languageInput.value });
 });
 
-els.currencyInput?.addEventListener('change', async () => {
-  await saveSettings({ currency: els.currencyInput.value });
-});
-
-els.currencyRateModeAuto?.addEventListener('change', async () => {
-  if (!els.currencyRateModeAuto.checked) return;
-  const code = currentCurrency();
-  if (code === 'USD') return;
-  const next = { ...(state.settings?.currencyRates || {}) };
-  delete next[code];                       // auto = no override
-  await saveSettings({ currencyRates: next });
-});
-
-els.currencyRateModeManual?.addEventListener('change', async () => {
-  if (!els.currencyRateModeManual.checked) return;
-  const code = currentCurrency();
-  if (code === 'USD') return;
-  const current = Number(state.settings?.currencyRatesEffective?.[code]);  // seed with the live rate
-  const seed = Number(formatRate(current)) || 1;                            // stored == what's shown
-  await saveSettings({ currencyRates: { ...(state.settings?.currencyRates || {}), [code]: seed } });
-  els.currencyRateOverrideInput?.focus();
-});
-
-els.currencyRateOverrideInput?.addEventListener('change', async () => {
-  const code = currentCurrency();
-  if (code === 'USD') return;
-  const next = { ...(state.settings?.currencyRates || {}) };
-  const num = Number(els.currencyRateOverrideInput.value);
-  if (Number.isFinite(num) && num > 0) next[code] = num;
-  else delete next[code];                  // cleared/invalid -> revert to auto
-  await saveSettings({ currencyRates: next });
-});
-
-els.hubSecretCopyButton?.addEventListener('click', () => {
-  copyToClipboard(els.hubSecretInput.value, els.hubSecretCopyButton);
-});
-
-els.hubSecretRegenButton?.addEventListener('click', async () => {
-  if (!window.tokenMonitor.regenerateHubSecret) return;
-  const info = await window.tokenMonitor.regenerateHubSecret();
-  state.hubInfo = info;
-  state.settings = { ...state.settings, hubHostSecret: info.secret };
-  els.hubSecretInput.value = info.secret;
-  renderHubStatus();
-});
-els.secretPasteButton?.addEventListener('click', async () => {
-  try {
-    const text = await navigator.clipboard.readText();
-    if (text) {
-      els.secretInput.value = text.trim();
-      markHubDraftDirty('secret');
-    }
-  } catch (_) {}
-});
-async function saveLimitsRefresh(value) {
-  // Adaptive carries its own baseline, so the stored interval is left alone and
-  // comes back unchanged when a fixed option is selected again.
-  await saveSettings(value === 'adaptive'
-    ? { limitsRefreshMode: 'adaptive' }
-    : { limitsRefreshMode: 'fixed', limitsRefreshMs: Number(value) });
-  await refreshStats({ force: true });
-}
-els.limitsRefreshInput.addEventListener('change', async () => {
-  await saveLimitsRefresh(els.limitsRefreshInput.value);
-});
-els.showLimitSourceInput.addEventListener('change', async () => {
-  await saveSettings({ showLimitSource: els.showLimitSourceInput.checked });
-});
-els.maskLimitAccountEmailsInput.addEventListener('change', async () => {
-  await saveSettings({ maskLimitAccountEmails: els.maskLimitAccountEmailsInput.checked });
-  renderLimits();
-});
-// While a record is open the add button starts a new one in its place; over
-// a new one it closes the sheet.
-els.subscriptionAddToggle?.addEventListener('click', () => {
-  if (els.subscriptionAddDetails?.classList.contains('hidden') || state.subscriptionEditingId) {
-    beginSubscriptionAdd();
-    return;
-  }
-  closeSubscriptionEditor();
-});
-els.subscriptionOrphanAdopt?.addEventListener('click', async () => {
-  try {
-    applySubscriptionSettings(await window.tokenMonitor.adoptOrphanedSubscriptions());
-    state.subscriptionSyncError = '';
-  } catch (error) {
-    // The records stay set aside on failure — they are only cleared once the
-    // shared list has actually accepted them.
-    state.subscriptionSyncError = subscriptionWriteErrorKey(error);
-    try { applySubscriptionSettings(await window.tokenMonitor.getSettings()); } catch (_) {}
-  }
-  renderSubscriptionSettings();
-});
-els.subscriptionOrphanDiscard?.addEventListener('click', async () => {
-  try {
-    applySubscriptionSettings(await window.tokenMonitor.discardOrphanedSubscriptions());
-    // A discard that worked resolves whatever the failed adopt was complaining
-    // about; leaving the message up would describe a state that is over.
-    state.subscriptionSyncError = '';
-  } catch (error) {
-    state.subscriptionSyncError = subscriptionWriteErrorKey(error);
-    try { applySubscriptionSettings(await window.tokenMonitor.getSettings()); } catch (_) {}
-  }
-  renderSubscriptionSettings();
-});
-els.subscriptionScopeTabs?.addEventListener('click', (event) => {
-  const tab = event.target.closest('.tab[data-scope]');
-  if (!tab || tab.dataset.scope === state.subscriptionsHeroScope) return;
-  state.subscriptionsHeroScope = tab.dataset.scope;
-  renderSubscriptionsPanel();
-});
-els.subscriptionCloseEditor?.addEventListener('click', () => closeSubscriptionEditor());
-// Whatever a press inside the open sheet changes (Edit, Cancel, a plan card, a
-// picked service) resizes it on the settings accordion's curve instead of
-// jumping; the editor moves its own content between steps. Measured on the
-// next frame, after every handler of the event has run and before it is painted.
-function morphSubscriptionSheet() {
-  const sheet = els.subscriptionAddDetails;
-  const sheetSettled = () => sheet.matches(':popover-open') && !sheet.classList.contains('hidden') && !sheet.classList.contains('is-dragging');
-  if (!sheet || !sheetSettled() || prefersReducedMotion()) return;
-  const from = sheet.getBoundingClientRect().height;
-  requestAnimationFrame(() => {
-    if (!sheetSettled()) return;
-    // A block inside easing its own height open or shut (subscriptionUi.reveal)
-    // sits at its first frame now; the sheet is measured with those blocks at
-    // their last, or it would ease towards a height it then jumps past.
-    const easing = sheet.getAnimations({ subtree: true }).filter((animation) => animation.effect?.target !== sheet
-      && animation.effect?.getKeyframes?.().some((frame) => 'height' in frame));
-    const times = easing.map((animation) => animation.currentTime);
-    for (const animation of easing) animation.currentTime = animation.effect.getComputedTiming().endTime;
-    const to = sheet.getBoundingClientRect().height;
-    easing.forEach((animation, index) => { animation.currentTime = times[index]; });
-    if (Math.abs(to - from) >= 1) {
-      sheet.animate([{ height: `${from}px` }, { height: `${to}px` }], { duration: 250, easing: 'cubic-bezier(0.4, 0, 0.2, 1)' });
-    }
-  });
-}
-els.subscriptionAddDetails?.addEventListener('click', morphSubscriptionSheet, true);
-els.subscriptionAddDetails?.addEventListener('change', morphSubscriptionSheet, true);
-// A sheet goes away the ways sheets do: a press on the dimmed list, Escape, or
-// a pull down on its grabber past a short threshold.
-els.subscriptionSheet?.querySelector('.subscription-sheet-scrim')?.addEventListener('click', () => closeSubscriptionEditor());
-els.subscriptionAddDetails?.addEventListener('keydown', (event) => {
-  if (event.key !== 'Escape' || event.defaultPrevented) return;
-  event.preventDefault();
-  event.stopPropagation();
-  closeSubscriptionEditor();
-});
-(() => {
-  const details = els.subscriptionAddDetails;
-  const grabber = details?.querySelector('.subscription-sheet-grabber');
-  if (!details || !grabber) return;
-  let startY = null;
-  grabber.addEventListener('pointerdown', (event) => {
-    startY = event.clientY;
-    grabber.setPointerCapture(event.pointerId);
-    details.classList.add('is-dragging');
-  });
-  grabber.addEventListener('pointermove', (event) => {
-    if (startY === null) return;
-    details.style.transform = `translateY(${Math.max(0, event.clientY - startY)}px)`;
-  });
-  /** @param {PointerEvent} event @param {boolean} completed */
-  const release = (event, completed) => {
-    if (startY === null) return;
-    const pulled = event.clientY - startY;
-    startY = null;
-    details.classList.remove('is-dragging');
-    // Only a finished swipe dismisses: a cancelled one must not drop the draft.
-    if (completed && pulled > 80) closeSubscriptionEditor();
-    else details.style.transform = '';
-  };
-  grabber.addEventListener('pointerup', (event) => release(event, true));
-  grabber.addEventListener('pointercancel', (event) => release(event, false));
-})();
-els.subscriptionEndedToggle?.addEventListener('click', () => {
-  state.subscriptionSettingsShowEnded = state.subscriptionSettingsShowEnded !== true;
-  renderSubscriptionRows();
-});
-for (const input of els.showLimitUsedInputs || []) {
-  input.addEventListener('change', async () => {
-    if (input.checked) await saveSettings({ showLimitUsed: input.value === 'used' });
-  });
-}
-for (const [field, inputId] of HUB_DRAFT_FIELDS) {
-  els[inputId]?.addEventListener('input', () => markHubDraftDirty(field));
-  if (CLIENT_CONNECTION_FIELDS.includes(field)) {
-    els[inputId]?.addEventListener('focus', () => beginClientConnectionEdit());
-  }
-}
-els.syncUploadIntervalInput?.addEventListener('change', async () => {
-  await saveSettings({ syncUploadIntervalMs: Number(els.syncUploadIntervalInput.value) });
-});
-els.deviceIconInput?.addEventListener('change', async event => {
-  const select = event.currentTarget;
-  select.disabled = true;
-  deviceIconsApi.syncDeviceIconSelect(select);
-  try { await saveDeviceIcon(state.settings.deviceId, select.value, select.dataset.detectedKind); }
-  finally { select.disabled = false; syncHubDraftFields(); }
-});
-els.collectionCadenceInput?.addEventListener('change', async () => {
-  const value = els.collectionCadenceInput.value;
-  await saveSettings({
-    collectionMode: value === 'live' ? 'live' : value === 'smart' ? 'smart' : 'interval',
-    collectionIntervalMs: value === 'smart'
-      ? 600000
-      : value === 'live'
-        ? Number(state.settings.collectionIntervalMs || 300000)
-        : Number(value)
-  });
-});
-els.trendCollectionInput?.addEventListener('change', async () => {
-  const enabled = els.trendCollectionInput.checked;
-  await saveSettings({ historyEnabled: enabled });
-  state.trendsActivating = enabled;
-  renderHomeIfVisible();
-});
-els.trendIntervalSelect?.addEventListener('change', () => {
-  void saveSettings({ historyIntervalMs: Number(els.trendIntervalSelect.value) });
-});
-document.getElementById('fullUsageScanButton')?.addEventListener('click', async (event) => {
-  const button = event.currentTarget;
-  const status = document.getElementById('fullUsageScanStatus');
-  const translate = (element, key) => {
-    element.dataset.i18n = key;
-    element.textContent = t(key);
-  };
-  button.disabled = true;
-  translate(button, 'settings.fullScan.running');
-  delete status.dataset.i18n;
-  status.textContent = '';
-  try {
-    const result = await window.tokenMonitor.scanFullUsage();
-    translate(status, `settings.fullScan.${result}`);
-  } catch (error) {
-    console.log(`[refresh] full scan failed: ${error.message}`);
-    translate(status, 'settings.fullScan.failed');
-  } finally {
-    button.disabled = false;
-    translate(button, 'settings.fullScan.start');
-  }
-});
-els.sessionUsageArchiveInput?.addEventListener('change', async () => {
-  await saveSettings({ sessionUsageArchiveEnabled: els.sessionUsageArchiveInput.checked });
-});
-els.clearSessionUsageArchiveButton?.addEventListener('click', async () => {
-  if (!window.confirm(t('settings.collection.sessionArchiveConfirm'))) return;
-  els.clearSessionUsageArchiveButton.disabled = true;
-  try {
-    const result = await window.tokenMonitor.clearSessionUsageArchive();
-    if (!result?.ok) {
-      window.alert(t(result?.error === 'agentActive'
-        ? 'settings.collection.sessionArchiveAgentActive'
-        : 'settings.collection.sessionArchiveFailed'));
-      return;
-    }
-    archivedSessionCountCleared();
-    await refreshStats();
-  } finally {
-    els.clearSessionUsageArchiveButton.disabled = false;
-  }
-});
-els.wslScanInput?.addEventListener('change', async () => {
-  await saveSettings({ wslScanEnabled: els.wslScanInput.checked });
-});
-els.exportAutoInput?.addEventListener('change', async () => {
-  await saveSettings({ exportAutoEnabled: els.exportAutoInput.checked });
-});
-els.exportPickDirButton?.addEventListener('click', async () => {
-  const result = await window.tokenMonitor.pickExportDir();
-  if (result?.ok) await saveSettings({ exportDir: result.dir });
-});
-els.exportIntervalInput?.addEventListener('change', async () => {
-  await saveSettings({ exportIntervalMs: Number(els.exportIntervalInput.value) });
-});
-els.exportNowButton?.addEventListener('click', async () => {
-  els.exportNowButton.disabled = true;
-  try {
-    const result = await window.tokenMonitor.exportNow();
-    if (result?.ok) {
-      els.exportNowButton.textContent = t('settings.export.manualDone');
-      setTimeout(() => { els.exportNowButton.textContent = t('settings.export.manualNow'); }, 1600);
-    } else if (result && !result.canceled) {
-      els.exportNowButton.textContent = t('settings.export.manualFailed');
-      setTimeout(() => { els.exportNowButton.textContent = t('settings.export.manualNow'); }, 1600);
-    }
-  } finally {
-    els.exportNowButton.disabled = false;
-  }
-});
-els.resetClientDisplayOrderButton?.addEventListener('click', resetClientDisplayOrder);
-
-// Escape clears the field rather than closing the settings panel: while a
-// filter is on, that is what the key is expected to undo.
-function bindSettingsListSearch(input, apply) {
-  if (!input) return;
-  input.addEventListener('input', () => apply(input.value));
-  input.addEventListener('search', () => apply(input.value));
-  input.addEventListener('keydown', (event) => {
-    if (event.key !== 'Escape' || !input.value) return;
-    event.preventDefault();
-    event.stopPropagation();
-    input.value = '';
-    apply('');
-  });
-}
-
-bindSettingsListSearch(els.clientDisplaySearchInput, (value) => {
-  state.toolSearchQuery = value;
-  renderToolPreferences();
-  // The Cursor row's checkbox is disabled from the account status, which is
-  // re-applied by the status render rather than by the list render. Filtering
-  // re-creates that row outside a stats tick, so re-apply it here too.
-  renderCursorStatus();
-});
-
-bindSettingsListSearch(els.limitProviderSearchInput, (value) => {
-  state.limitProviderSearchQuery = value;
-  renderLimitProviderCheckboxes();
-});
-els.resetViewDisplayOrderButton?.addEventListener('click', resetViewDisplayOrder);
-els.resetGlassButton.addEventListener('click', async () => {
-  els.glassInput.value = String(defaultAppearance.glassOpacity);
-  applyAppearanceFromControls();
-  await saveSettings({ glassOpacity: defaultAppearance.glassOpacity });
-});
-for (const [key, mode] of nativeGlassTintSettings) {
-  els[`${key}Input`]?.addEventListener('input', applyAppearanceFromControls);
-  els[`${key}Input`]?.addEventListener('change', saveAppearanceFromControls);
-  els[`${key}Reset`]?.addEventListener('click', async () => {
-    const value = macBackdropApi.normalizeLiquidGlassTint(undefined, mode);
-    els[`${key}Input`].value = String(value);
-    applyAppearanceFromControls();
-    await saveSettings({ [key]: value });
-  });
-}
-els.resetDepthButton.addEventListener('click', async () => {
-  els.blurInput.value = String(defaultAppearance.glassBlur);
-  applyAppearanceFromControls();
-  await saveSettings({ glassBlur: defaultAppearance.glassBlur });
-});
-els.resetBackgroundImageOpacityButton?.addEventListener('click', async () => {
-  els.backgroundImageOpacityInput.value = String(defaultAppearance.backgroundImageOpacity);
-  applyAppearanceFromControls();
-  await saveSettings({ backgroundImageOpacity: defaultAppearance.backgroundImageOpacity });
-});
-els.glassInput.addEventListener('input', applyAppearanceFromControls);
-els.blurInput.addEventListener('input', applyAppearanceFromControls);
-els.backgroundImageOpacityInput?.addEventListener('input', applyAppearanceFromControls);
-els.zoomInput.addEventListener('input', applyAppearanceFromControls);
-els.chooseBackgroundImageButton?.addEventListener('click', () => { void changeBackgroundImage(); });
-els.clearBackgroundImageButton?.addEventListener('click', () => { void changeBackgroundImage(true); });
 void loadBackgroundImage();
-els.resetThemeColorsButton?.addEventListener('click', () => {
-  const slot = activeThemeKey;
-  return queueAppearanceColorChange(() => commitThemeColors(slot === 'themeColors' ? storedThemeColors(themeBaseColors(slot)) : {}, true, slot));
-});
-els.resetVendorColorsButton?.addEventListener('click', () => queueAppearanceColorChange(() => commitVendorColors({})));
-els.textSizeInput?.addEventListener('change', async () => {
-  await saveSettings({ textSize: fontSettingsApi.normalizeTextSize(els.textSizeInput.value) });
-});
-els.interfaceFontPreset?.addEventListener('change', () => handleFontPresetChange('interface'));
-els.displayFontPreset?.addEventListener('change', () => handleFontPresetChange('display'));
-els.interfaceFontInput?.addEventListener('input', previewFontSettings);
-els.displayFontInput?.addEventListener('input', previewFontSettings);
-els.interfaceFontInput?.addEventListener('change', saveFontSettingsFromControls);
-els.displayFontInput?.addEventListener('change', saveFontSettingsFromControls);
-els.resetInterfaceFontButton?.addEventListener('click', () => resetInterfaceFont());
-els.resetDisplayFontButton?.addEventListener('click', () => resetDisplayFont());
-els.applyThemeCodeButton?.addEventListener('click', () => { void pasteAndApplyThemeCode(); });
-els.copyThemeCodeButton?.addEventListener('click', () => { void copyCurrentThemeCode(); });
-els.themeCodeInput?.addEventListener('keydown', (event) => {
-  if (event.key !== 'Enter') return;
-  event.preventDefault();
-  void applyThemeCodeFromInput();
-});
-els.themeCodeInput?.addEventListener('input', invalidateThemeCodeFeedback);
-function setSettingsAccordionExpanded(group, toggle, details, expanded) {
-  if (!group || !toggle || !details) return;
-  const open = Boolean(expanded);
-  toggle.setAttribute('aria-expanded', String(open));
-  details.classList.toggle('hidden', !open);
-  details.inert = !open;
-  group.classList.toggle('expanded', open);
-}
-function setupSettingsAccordion(group, toggle, details, onExpandedChange) {
-  if (!group || !toggle || !details) return;
-  toggle.addEventListener('click', () => {
-    setSettingsAccordionExpanded(group, toggle, details, details.classList.contains('hidden'));
-    onExpandedChange?.(!details.classList.contains('hidden'));
-  });
-  setSettingsAccordionExpanded(group, toggle, details, false);
-}
 
-setupSettingsAccordion(els.appUpdateNotes, els.appUpdateNotesToggle, els.appUpdateNotesDetails);
-setupSettingsAccordion(els.advancedSettingsGroup, els.advancedSettingsToggle, els.advancedSettingsDetails);
-function closeAppearanceColorPickerOnCollapse(expanded) {
-  if (!expanded) appearanceColorPicker.close();
-}
-setupSettingsAccordion(els.themeAdvancedGroup, els.themeAdvancedToggle, els.themeAdvancedDetails, closeAppearanceColorPickerOnCollapse);
-setupSettingsAccordion(els.themeVendorGroup, els.themeVendorToggle, els.themeVendorDetails, closeAppearanceColorPickerOnCollapse);
-setupSettingsAccordion(els.appearanceLegacyGroup, els.appearanceLegacyToggle, els.appearanceLegacyDetails);
-setupSettingsAccordion(els.edgeDockMoreOptionsGroup, els.edgeDockMoreOptionsToggle, els.edgeDockMoreOptionsDetails);
-setupSettingsAccordion(els.notchMoreOptionsGroup, els.notchMoreOptionsToggle, els.notchMoreOptionsDetails);
-for (const input of els.systemGlassInputs || []) {
-  input.addEventListener('change', () => {
-    if (input.checked) saveAppearanceFromControls();
-  });
-}
-els.windowsBackdropInput?.addEventListener('change', saveAppearanceFromControls);
-els.macBackdropInput?.addEventListener('change', saveAppearanceFromControls);
-for (const input of els.reduceMotionInputs || []) {
-  input.addEventListener('change', async () => {
-    if (!input.checked) return;
-    state.settings.reduceMotion = applyReduceMotionPreference(input.value);
-    pluginViewHost?.refreshMotion();
-    await saveAppearanceFromControls();
-  });
-}
-els.liveDotInput.addEventListener('change', saveAppearanceFromControls);
 els.sessionSortToggle.addEventListener('click', () => {
   state.sessionSort = state.sessionSort === 'tokens' ? 'recent' : 'tokens';
   state.sessionPage = 0;
@@ -18108,430 +10769,20 @@ els.sessionToolPrevious.addEventListener('click', () => scrollSessionTools(-1));
 els.sessionToolNext.addEventListener('click', () => scrollSessionTools(1));
 new ResizeObserver(updateSessionToolScrollButtons).observe(els.sessionToolFilterItems);
 
-els.toolIconsInput.addEventListener('change', async () => {
-  state.settings.showToolIcons = els.toolIconsInput.checked;
-  renderHomeIfVisible();
-  await saveAppearanceFromControls();
-});
-els.titleIconInput.addEventListener('change', saveAppearanceFromControls);
-els.tokenNumberAnimationInput?.addEventListener('change', saveAppearanceFromControls);
-els.showCompactTotalTokensInput.addEventListener('change', async () => {
-  await saveAppearanceFromControls();
-});
-els.detailTokensUseCompactUnitsInput?.addEventListener('change', async () => {
-  await saveAppearanceFromControls();
-});
-els.showLiveTokenRateInput.addEventListener('change', async () => {
-  state.settings.showLiveTokenRate = els.showLiveTokenRateInput.checked;
-  const liveRateHasScope = state.settings.showLiveTokenRate
-    && tokenRateApi.isSharedSyncMode(state.settings.hubMode);
-  els.liveTokenRateScopeRow?.classList.toggle('hidden', !liveRateHasScope);
-  renderLiveTokenRate();
-  await saveAppearanceFromControls();
-  renderLiveTokenRate();
-});
-function saveLiveTokenRateScope(scope) {
-  return saveSettings({ liveTokenRateScope: scope });
-}
-els.liveTokenRateScopeInput?.addEventListener('change', () => saveLiveTokenRateScope(
-  els.liveTokenRateScopeInput.value === 'device' ? 'device' : 'all'
-));
-els.compactTokenUnitsInput?.addEventListener('change', async () => {
-  await saveAppearanceFromControls();
-});
+els.showLiveTokenRateInput.addEventListener('change', () => saveSettings({
+  showLiveTokenRate: els.showLiveTokenRateInput.checked
+}));
+
+els.compactTokenUnitsInput.addEventListener('change', () => saveSettings({
+  compactTokenUnits: els.compactTokenUnitsInput.value
+}));
 window.addEventListener('resize', () => {
   if (!numberAnimHandle) fitTotalNumber();
   refreshFloatingBubbleBitmapForDeviceScale();
 });
-els.swapSettingsRefreshInput.addEventListener('change', () => {
-  applyControlLayout(els.swapSettingsRefreshInput.checked);
-  void saveAppearanceFromControls();
-});
-els.discordRpcInput?.addEventListener('change', saveAppearanceFromControls);
-els.windowBehaviorInput.addEventListener('change', () => saveSettings({ windowBehavior: els.windowBehaviorInput.value }));
-els.keepAboveTaskbarInput?.addEventListener('change', () => saveSettings({ keepAboveTaskbar: els.keepAboveTaskbarInput.checked }));
-els.floatingBubbleInput.addEventListener('change', () => {
-  state.settings.floatingBubbleEnabled = els.floatingBubbleInput.checked;
-  els.floatingBubbleOptions?.classList.toggle('hidden', !els.floatingBubbleInput.checked);
-  refreshTrayComposers();
-  saveSettings({ floatingBubbleEnabled: els.floatingBubbleInput.checked });
-});
-// The dock needs positionable, non-activating windows and a global cursor
-// read; Linux (Wayland in particular) offers neither reliably, so the option is
-// only offered on macOS and Windows.
-function edgeDockAvailable() {
-  const platform = state.appInfo?.platform;
-  return platform === 'darwin' || platform === 'win32';
-}
 
-function syncDockSizeControls(surface) {
-  const sizes = (els[`${surface}SizeInputs`] || []).map((input) => input.value);
-  const size = sizes.includes(state.settings?.[`${surface}Size`]) ? state.settings[`${surface}Size`] : surface === 'edgeDockBubble' ? 'inherit' : 'medium';
-  for (const input of els[`${surface}SizeInputs`] || []) input.checked = input.value === size;
-  els[`${surface}CustomScaleRow`]?.classList.toggle('hidden', size !== 'custom');
-  if (els[`${surface}CustomScaleInput`] && document.activeElement !== els[`${surface}CustomScaleInput`]) {
-    els[`${surface}CustomScaleInput`].value = String(Math.round((Number(state.settings?.[`${surface}CustomScale`]) || 1) * 100));
-    syncSliderRow(els[`${surface}CustomScaleInput`]);
-  }
-}
-
-// Liquid Glass is offered on the same terms as the widget's own selector. A
-// saved choice the system cannot draw shows as the Frosted Glass it falls back to.
-// Appearance previews carry only the controls they own, so the notch style is
-// read from the saved settings underneath them.
-const NOTCH_HOVER_DELAY_DEFAULT_MS = 0;
-
-// Hover duration applies only to hover-to-open.
-function syncNotchHoverControls() {
-  const action = state.settings?.notchHoverAction === 'open' ? 'open' : 'peek';
-  for (const input of els.notchHoverActionInputs) input.checked = input.value === action;
-  els.notchHoverDelayRow?.classList.toggle('hidden', action !== 'open');
-  if (els.notchHoverDelayInput && document.activeElement !== els.notchHoverDelayInput) {
-    const delay = Number(state.settings?.notchHoverDelay);
-    els.notchHoverDelayInput.value = String(Number.isFinite(delay) ? delay : NOTCH_HOVER_DELAY_DEFAULT_MS);
-  }
-  syncNotchHoverDelayValue();
-}
-
-function syncNotchHoverDelayValue() {
-  const value = els.notchHoverDelayRow?.querySelector('.slider-value');
-  const input = els.notchHoverDelayInput;
-  if (!input) return;
-  const delay = Number(input.value);
-  if (value) value.textContent = `${(delay / 1000).toFixed(1)} s`;
-  syncSettingResetVisibility(els.resetNotchHoverDelayButton, input, delay === NOTCH_HOVER_DELAY_DEFAULT_MS);
-}
-
-function syncNotchStyleInput(preview) {
-  if (!els.notchStyleInput) return;
-  const settings = Object.assign({}, state.settings, ...pendingSettingsPatches, preview);
-  syncMacStyleSelect(els.notchStyleInput, settings?.notchStyle || 'inherit', nativeMaterialState.liquidGlassSupported === true);
-}
-
-// Liquid Glass options hide where it cannot be drawn, and a saved Liquid Glass
-// choice shows the Frosted Glass the surface falls back to.
-function syncMacStyleSelect(select, style, liquidGlassAvailable) {
-  for (const value of ['liquid-glass', 'liquid-glass-clear']) {
-    const option = select.querySelector(`option[value="${value}"]`);
-    if (option) option.hidden = option.disabled = !liquidGlassAvailable;
-  }
-  select.value = macBackdropApi.isLiquidGlassBackdrop(style) && !liquidGlassAvailable ? 'vibrancy' : style;
-}
-
-function syncEdgeDockMacBackdropInput(preview) {
-  if (!els.edgeDockMacBackdropInput) return;
-  const settings = Object.assign({}, state.settings, ...pendingSettingsPatches, preview);
-  syncMacStyleSelect(els.edgeDockMacBackdropInput,
-    macBackdropApi.normalizeEdgeDockBackdropMode(settings?.edgeDockMacBackdrop),
-    nativeMaterialState.liquidGlassSupported === true);
-}
-
-function syncNotchCapabilities() {
-  els.notchRunningIndicatorRow?.classList.toggle('hidden', state.notchCapabilities?.rings === false);
-}
-
-function syncDockControls() {
-  if (!els.edgeDockInput) return;
-  const available = edgeDockAvailable();
-  els.edgeDockFeature?.classList.toggle('hidden', !available);
-  const enabled = available && state.settings?.edgeDockEnabled === true;
-  els.edgeDockInput.checked = enabled;
-  els.edgeDockOptions?.classList.toggle('hidden', !enabled);
-  const side = state.settings?.edgeDockSide === 'left' ? 'left' : 'right';
-  const floating = Number.isFinite(state.settings?.edgeDockFloatingX);
-  for (const input of els.edgeDockSideInputs || []) input.checked = !floating && input.value === side;
-  const modes = (els.edgeDockModeInputs || []).map((input) => input.value);
-  const mode = modes.includes(state.settings?.edgeDockMode) ? state.settings.edgeDockMode : 'autoHide';
-  for (const input of els.edgeDockModeInputs || []) input.checked = input.value === mode;
-  els.edgeDockTriggerRangeRow?.classList.toggle('hidden', mode === 'always' || floating);
-  const triggerRange = state.settings?.edgeDockTriggerRange ?? 'rail';
-  for (const input of els.edgeDockTriggerRangeInputs || []) input.checked = input.value === triggerRange;
-  syncDockSizeControls('edgeDock');
-  syncDockSizeControls('edgeDockBubble');
-  syncDockSizeControls('notch');
-  els.edgeDockHapticRow?.classList.toggle('hidden', state.appInfo?.platform !== 'darwin');
-  if (els.edgeDockHapticInput) els.edgeDockHapticInput.checked = state.settings?.edgeDockHaptic !== false;
-  if (els.edgeDockWarnColorsInput) els.edgeDockWarnColorsInput.checked = state.settings?.edgeDockWarnColors === true;
-  if (els.edgeDockHistoryOpenModeInput) els.edgeDockHistoryOpenModeInput.value = state.settings?.edgeDockHistoryOpenMode ?? 'hover';
-  if (els.edgeDockRunningIndicatorInput) els.edgeDockRunningIndicatorInput.checked = state.settings?.edgeDockRunningIndicatorEnabled !== false;
-  syncEdgeDockMacBackdropInput();
-  if (els.edgeDockWindowsBackdropInput) {
-    els.edgeDockWindowsBackdropInput.value = windowsBackdropApi.normalizeWindowsDockBackdropMode(state.settings?.edgeDockWindowsBackdrop);
-  }
-  const notchAvailable = state.appInfo?.platform === 'darwin';
-  const notchEnabled = notchAvailable && state.settings?.notchEnabled === true;
-  els.notchFeature?.classList.toggle('hidden', !notchAvailable);
-  if (els.notchInput) els.notchInput.checked = notchEnabled;
-  els.notchOptions?.classList.toggle('hidden', !notchEnabled);
-  renderNotchPageChoices();
-  syncNotchStyleInput();
-  for (const input of els.notchShapeInputs) input.checked = input.value === (state.settings?.notchShape || 'auto');
-  syncNotchSummaryMode();
-  if (els.notchSummaryInput) els.notchSummaryInput.checked = state.settings?.notchSummaryEnabled !== false;
-  if (els.notchWarnColorsInput) els.notchWarnColorsInput.checked = state.settings?.notchWarnColors === true;
-  if (els.notchRunningIndicatorInput) els.notchRunningIndicatorInput.checked = state.settings?.notchRunningIndicatorEnabled === true;
-  syncNotchCapabilities();
-  if (els.notchProgressiveBlurInput) els.notchProgressiveBlurInput.checked = state.settings?.notchProgressiveBlur !== false;
-  if (els.notchHapticInput) els.notchHapticInput.checked = state.settings?.notchHaptic !== false;
-  if (els.notchSwipeGesturesInput) els.notchSwipeGesturesInput.checked = state.settings?.notchSwipeGestures !== false;
-  syncNotchHoverControls();
-  if (els.notchHideSummaryInFullScreenInput) els.notchHideSummaryInFullScreenInput.checked = state.settings?.notchHideSummaryInFullScreen !== false;
-  els.edgeDockComposerRow?.classList.toggle('hidden', !enabled);
-  if (available) edgeDockComposer?.render();
-  if (notchAvailable) notchItemsComposer?.render();
-}
-
-function syncNotchSummaryMode() {
-  const mode = state.settings?.notchSummaryMode || 'sessions';
-  if (els.notchSummaryModeInput) els.notchSummaryModeInput.value = mode;
-}
-
-function createDockItemsComposer(root, itemsKey) {
-  return root && window.TokenMonitorEdgeDockComposer
-    ? window.TokenMonitorEdgeDockComposer.createEdgeDockComposer({
-      root, itemsKey,
-      t,
-      itemsApi: window.TokenMonitorEdgeDockItems,
-      presentationApi: window.TokenMonitorEdgeDockPresentation,
-      // Compose rapid edits against the latest submitted settings, even before
-      // settings:update has replied or broadcast its normalized snapshot.
-      getSettings: () => Object.assign({}, state.settings, ...pendingSettingsPatches),
-      getStats: () => desktopSurfaceStats(),
-      pluginView: ref => (state.pluginCatalog?.plugins || []).flatMap(plugin => (plugin.views || []).map(view => ({ ...view, status: plugin.status, identityIcon: plugin.identityIcon, presentation: plugin.presentation }))).find(view => view.ref === ref),
-      pluginMark: (view, size) => window.TokenMonitorPluginViews.navigationIcon(document, view, size),
-      moduleView: pluginLimitMetadata,
-      moduleMark: (id, size) => { const module = pluginLimitMetadata(id); return module ? window.TokenMonitorPluginViews.navigationIcon(document, module, size) : null; },
-      pluginLabel: (ref) => (state.pluginCatalog?.plugins || [])
-        .flatMap((plugin) => plugin.views || []).find((view) => view.ref === ref)?.title || ref,
-      save: (patch) => saveSettings(patch),
-      providerLabel: (id) => pluginLimitMetadata(id)?.label || desktopLimitProviders().find(provider => provider.id === id)?.label || id,
-      providerColor: (id) => limitProviderColor(id),
-      windowLabel: (record, quotaWindow) => record?.provider === 'codex' && quotaWindow.additional === true
-        ? limitWindowsView.codexAdditionalWindowLabel(
-          quotaWindow,
-          (record.windows || []).filter((entry) => entry?.additional === true)
-        )
-        : limitWindowsView.providerWindowLabel(record, quotaWindow, 'Quota'),
-      hasProviderMark: (id) => limitMarksWithIcon.has(id),
-      // Offer every enabled provider in the user's limits order, including those
-      // without quota data. Keep the ordering rule here rather than in the composer.
-      enabledLimitProviders: () => limitProviderOrderApi
-        .orderedLimitProviders(desktopLimitProviders(), state.settings?.limitProviderOrder)
-        .filter(({ id }) => enabledLimitProviderSet().has(id))
-        .map(({ id }) => id),
-      isWindowHidden: (providerId, quotaWindow) => limitUsageItemsApi.isLimitWindowHidden(
-        state.settings?.limitProviderHiddenItems, providerId, quotaWindow
-      ),
-      maskEmail: (email) => (state.settings?.maskLimitAccountEmails === true
-        ? accountIdentityApi.maskEmailAddress(email)
-        : String(email || '')),
-      mimoProductLabel,
-      limitAccountTitle,
-      createRowDrag: (config) => rowDragControllerApi.createRowDragController({
-        dragSort: verticalDragSortApi,
-        getScrollPanel: () => els.settingsPanel,
-        preserveScroll: preserveSettingsPanelScroll,
-        ...config
-      })
-    })
-    : null;
-}
-const edgeDockComposer = createDockItemsComposer(els.edgeDockComposer, 'edgeDockItems');
-const notchItemsComposer = createDockItemsComposer(els.notchItemsComposer, 'notchItems');
-
-els.notchSummaryInput?.addEventListener('change', () => {
-  void saveSettings({ notchSummaryEnabled: els.notchSummaryInput.checked });
-});
-els.notchWarnColorsInput?.addEventListener('change', () => {
-  void saveSettings({ notchWarnColors: els.notchWarnColorsInput.checked });
-});
-els.notchHideSummaryInFullScreenInput?.addEventListener('change', () => {
-  void saveSettings({ notchHideSummaryInFullScreen: els.notchHideSummaryInFullScreenInput.checked });
-});
-for (const input of els.notchHoverActionInputs) {
-  input.addEventListener('change', () => {
-    if (!input.checked) return;
-    state.settings.notchHoverAction = input.value;
-    syncNotchHoverControls();
-    void saveSettings({ notchHoverAction: input.value });
-  });
-}
-els.notchProgressiveBlurInput?.addEventListener('change', () => {
-  void saveSettings({ notchProgressiveBlur: els.notchProgressiveBlurInput.checked });
-});
-els.notchHoverDelayInput?.addEventListener('input', () => syncNotchHoverDelayValue());
-els.resetNotchHoverDelayButton?.addEventListener('click', () => {
-  if (!els.notchHoverDelayInput) return;
-  els.notchHoverDelayInput.value = String(NOTCH_HOVER_DELAY_DEFAULT_MS);
-  syncNotchHoverDelayValue();
-  void saveSettings({ notchHoverDelay: NOTCH_HOVER_DELAY_DEFAULT_MS });
-});
-els.notchHoverDelayInput?.addEventListener('change', () => {
-  void saveSettings({ notchHoverDelay: Number(els.notchHoverDelayInput.value) });
-});
-els.notchSwipeGesturesInput?.addEventListener('change', () => {
-  void saveSettings({ notchSwipeGestures: els.notchSwipeGesturesInput.checked });
-});
-els.notchRunningIndicatorInput?.addEventListener('change', () => {
-  void saveSettings({ notchRunningIndicatorEnabled: els.notchRunningIndicatorInput.checked });
-});
-
-els.notchInput?.addEventListener('change', () => {
-  state.settings.notchEnabled = els.notchInput.checked;
-  syncDockControls();
-  refreshTrayComposers();
-  void saveSettings({ notchEnabled: els.notchInput.checked });
-});
-for (const input of els.notchShapeInputs) {
-  input.addEventListener('change', () => {
-    if (input.checked) void saveSettings({ notchShape: input.value });
-  });
-}
-els.notchStyleInput?.addEventListener('change', () => {
-  void saveSettings({ notchStyle: els.notchStyleInput.value });
-});
-els.notchSummaryModeInput?.addEventListener('change', () => {
-  state.settings.notchSummaryMode = els.notchSummaryModeInput.value;
-  syncNotchSummaryMode();
-  refreshTrayComposers();
-  void saveSettings({ notchSummaryMode: els.notchSummaryModeInput.value });
-});
-
-els.edgeDockInput?.addEventListener('change', () => {
-  state.settings.edgeDockEnabled = els.edgeDockInput.checked;
-  syncDockControls();
-  void saveSettings({ edgeDockEnabled: els.edgeDockInput.checked });
-});
-for (const input of els.edgeDockSideInputs || []) {
-  input.addEventListener('change', () => {
-    if (input.checked) void saveSettings({ edgeDockSide: input.value });
-  });
-}
-els.edgeDockWarnColorsInput?.addEventListener('change', () => {
-  void saveSettings({ edgeDockWarnColors: els.edgeDockWarnColorsInput.checked });
-});
-els.edgeDockHistoryOpenModeInput?.addEventListener('change', () => {
-  void saveSettings({ edgeDockHistoryOpenMode: els.edgeDockHistoryOpenModeInput.value });
-});
-els.edgeDockRunningIndicatorInput?.addEventListener('change', () => {
-  void saveSettings({ edgeDockRunningIndicatorEnabled: els.edgeDockRunningIndicatorInput.checked });
-});
-els.edgeDockMacBackdropInput?.addEventListener('change', () => {
-  void saveSettings({ edgeDockMacBackdrop: macBackdropApi.normalizeEdgeDockBackdropMode(els.edgeDockMacBackdropInput.value) });
-});
-els.edgeDockWindowsBackdropInput?.addEventListener('change', () => {
-  void saveSettings({ edgeDockWindowsBackdrop: windowsBackdropApi.normalizeWindowsDockBackdropMode(els.edgeDockWindowsBackdropInput.value) });
-});
-els.notchHapticInput?.addEventListener('change', () => {
-  void saveSettings({ notchHaptic: els.notchHapticInput.checked });
-});
-els.edgeDockHapticInput?.addEventListener('change', () => {
-  void saveSettings({ edgeDockHaptic: els.edgeDockHapticInput.checked });
-});
-for (const input of els.edgeDockModeInputs || []) {
-  input.addEventListener('change', () => {
-    if (input.checked) void saveSettings({ edgeDockMode: input.value });
-  });
-}
-for (const input of els.edgeDockTriggerRangeInputs || []) {
-  input.addEventListener('change', () => {
-    if (input.checked) void saveSettings({ edgeDockTriggerRange: input.value });
-  });
-}
-for (const surface of ['edgeDock', 'edgeDockBubble', 'notch']) {
-  for (const input of els[`${surface}SizeInputs`] || []) {
-    input.addEventListener('change', () => {
-      if (!input.checked) return;
-      els[`${surface}CustomScaleRow`]?.classList.toggle('hidden', input.value !== 'custom');
-      void saveSettings({ [`${surface}Size`]: input.value });
-    });
-  }
-  // Like the Zoom slider: the dock previews each step while the slider is dragged
-  // and the size is saved on release, since a save redraws the settings form.
-  els[`${surface}CustomScaleInput`]?.addEventListener('input', () => {
-    syncSliderRow(els[`${surface}CustomScaleInput`]);
-    window.tokenMonitor.previewAppearance?.({ [`${surface}CustomScale`]: Number(els[`${surface}CustomScaleInput`].value) / 100 }).catch(() => {});
-  });
-  els[`${surface}CustomScaleInput`]?.addEventListener('change', () => {
-    void saveSettings({ [`${surface}CustomScale`]: Number(els[`${surface}CustomScaleInput`].value) / 100 });
-  });
-}
-
-
-for (const input of els.floatingBubbleTriggerInputs || []) {
-  input.addEventListener('change', () => {
-    if (input.checked) void saveSettings({ floatingBubbleTrigger: input.value });
-  });
-}
-els.floatingBubbleContentInput?.addEventListener('change', async () => {
-  state.settings.floatingBubbleContent = els.floatingBubbleContentInput.value;
-  refreshTrayComposers();
-  await saveSettings({ floatingBubbleContent: els.floatingBubbleContentInput.value });
-  renderFloatingBubbleContent();
-});
-els.showTrayIconInput?.addEventListener('change', () => {
-  const showTrayIcon = els.showTrayIconInput.checked;
-  state.settings.showTrayIcon = showTrayIcon;
-  els.trayModeInput.disabled = !showTrayIcon;
-  if (!showTrayIcon) els.trayModeInput.checked = false;
-  els.trayContentInput.disabled = false;
-  els.showTrayProviderBadgeInput.disabled = false;
-  els.trayIconOptions?.classList.toggle('hidden', !showTrayIcon);
-  els.trayOptions?.classList.toggle('hidden', !showTrayIcon || !els.trayModeInput.checked);
-  if (!showTrayIcon) state.settings.hideAppIcon = false;
-  syncHideAppIconControl(showTrayIcon, els.trayModeInput.checked);
-  refreshTrayComposers();
-  saveSettings({
-    showTrayIcon,
-    trayMode: showTrayIcon ? els.trayModeInput.checked : false,
-    hideAppIcon: showTrayIcon ? Boolean(state.settings.hideAppIcon) : false
-  });
-});
-els.trayModeInput.addEventListener('change', () => {
-  els.trayOptions?.classList.toggle('hidden', !els.showTrayIconInput?.checked || !els.trayModeInput.checked);
-  syncHideAppIconControl(els.showTrayIconInput?.checked !== false, els.trayModeInput.checked);
-  saveSettings({ trayMode: els.trayModeInput.checked });
-});
-els.hideAppIconInput?.addEventListener('change', () => {
-  state.settings.hideAppIcon = els.hideAppIconInput.checked;
-  els.hideAppIconOptions?.classList.toggle('hidden', !els.hideAppIconInput.checked);
-  saveSettings({ hideAppIcon: els.hideAppIconInput.checked });
-});
-els.trayContentInput.addEventListener('change', () => {
-  state.settings.trayContent = els.trayContentInput.value;
-  refreshTrayComposers();
-  saveSettings({ trayContent: els.trayContentInput.value });
-});
-els.showTrayProviderBadgeInput.addEventListener('change', () => {
-  state.settings.showTrayProviderBadge = els.showTrayProviderBadgeInput.checked;
-  void maybeUpdateBarsIcon();
-  saveSettings({ showTrayProviderBadge: els.showTrayProviderBadgeInput.checked });
-});
-els.windowToggleShortcutValue?.addEventListener('click', startWindowShortcutRecording);
-els.windowToggleShortcutClearButton?.addEventListener('click', () => setWindowToggleShortcut('').catch(() => {}));
 els.startAtLoginInput?.addEventListener('change', () => saveSettings({ startAtLogin: els.startAtLoginInput.checked }));
-els.automaticAppUpdatesInput?.addEventListener('change', () => saveSettings({ automaticAppUpdates: els.automaticAppUpdatesInput.checked }));
-els.proxyUrlInput?.addEventListener('input', () => markNetworkProxyDraft('proxyUrl'));
-els.proxyUrlInput?.addEventListener('change', () => saveNetworkProxySetting('proxyUrl'));
-els.noProxyInput?.addEventListener('input', () => markNetworkProxyDraft('noProxy'));
-els.noProxyInput?.addEventListener('change', () => saveNetworkProxySetting('noProxy'));
-els.glassInput.addEventListener('change', saveAppearanceFromControls);
-els.blurInput.addEventListener('change', saveAppearanceFromControls);
-els.backgroundImageOpacityInput?.addEventListener('change', saveAppearanceFromControls);
-els.zoomInput.addEventListener('change', saveAppearanceFromControls);
-els.resetZoomButton.addEventListener('click', async () => {
-  els.zoomInput.value = String(Math.round(defaultAppearance.zoomFactor * 100));
-  syncSliderRow(els.zoomInput);
-  await saveSettings({ zoomFactor: defaultAppearance.zoomFactor });
-});
-els.openConfigButton.addEventListener('click', () => window.tokenMonitor.openUserData());
-els.openTokscaleLinkButton?.addEventListener('click', () => window.tokenMonitor.openExternal?.('https://github.com/junhoyeo/tokscale'));
-els.openRepositoryButton?.addEventListener('click', () => {
-  celebrateAboutStar();
-  window.tokenMonitor.openExternal?.(TOKEN_MONITOR_REPOSITORY_URL);
-});
-els.openWebsiteButton?.addEventListener('click', () => window.tokenMonitor.openExternal?.(TOKEN_MONITOR_WEBSITE_URL));
-els.reportIssueButton?.addEventListener('click', () => window.tokenMonitor.openExternal?.(TOKEN_MONITOR_ISSUES_URL));
+
 els.refreshButton.addEventListener('click', () => {
   if (state.breakdown === 'status') refreshStatusViewManually().catch(() => {});
   else {
@@ -18596,7 +10847,7 @@ async function runAppUpdateAction() {
     return;
   }
   renderAppUpdatePill();
-  renderSettingsAppUpdateRow();
+
 }
 
 if (els.appUpdatePillAction && els.appUpdatePopover) {
@@ -18670,7 +10921,7 @@ if (els.appUpdatePillAction && els.appUpdatePopover) {
     hideAppUpdatePopover();
     state.appUpdate = await window.tokenMonitor.dismissAppUpdate(version);
     renderAppUpdatePill();
-    renderSettingsAppUpdateRow();
+
   });
 
   for (const container of [els.appUpdatePopoverBody, els.appUpdateNotesBody].filter(Boolean)) {
@@ -18686,24 +10937,15 @@ if (els.appUpdatePillAction && els.appUpdatePopover) {
   });
 }
 
-els.appUpdateCheckButton?.addEventListener('click', async () => {
-  state.appUpdate = await window.tokenMonitor.checkAppUpdateNow();
-  renderAppUpdatePill();
-  renderSettingsAppUpdateRow();
-});
-
-els.appUpdateViewReleaseButton?.addEventListener('click', async () => {
-  await runAppUpdateAction();
-});
-
 window.tokenMonitor.onSettingsPush?.((next) => {
   if (!next) return;
   state.settingsPushRevision += 1;
+  void refreshAccountOrder();
   for (const key of Object.keys(appearancePreview)) {
     if (JSON.stringify(next[key]) !== JSON.stringify(state.settings?.[key])) delete appearancePreview[key];
   }
   setRendererSettings(next);
-  void refreshAccountSlotPanels();
+
   syncPluginTrayDemand();
   applyEffectiveCurrencyRates();
   observeDisplayLiveTokenRates(state.stats);
@@ -18716,8 +10958,7 @@ window.tokenMonitor.codex.onActiveAccount?.((account) => {
   if (!account) return;
   applyCodexOptimisticActiveAccount(account);
   renderLimits();
-  renderCodexAccounts();
-  renderSettingsSummaries();
+
   maybeUpdateBarsIcon();
 });
 
@@ -18768,25 +11009,19 @@ window.tokenMonitor.onHubPush?.((payload) => {
   if (!payload?.info) return;
   state.hubInfo = payload.info;
   if (payload.info.icloud) state.icloudStatus = payload.info.icloud;
-  const settingsVisible = isSettingsSurfaceVisible();
   // The first switch to Host mode generates the shared secret asynchronously
   // after settings:update has already returned, so mirror the freshly minted
   // value back into state + input — otherwise the Shared Secret field stays
   // blank and other devices can't pair until the user clicks Regenerate.
   if (payload.info.secret && payload.info.secret !== state.settings?.hubHostSecret) {
     state.settings = { ...state.settings, hubHostSecret: payload.info.secret };
-    if (settingsVisible && els.hubSecretInput && state.settings.hubMode === 'host') {
-      els.hubSecretInput.value = payload.info.secret;
-    }
   }
-  if (settingsVisible) renderHubStatus();
 });
 
 function renderConnectionStatus(surface = visibleStatsSurface()) {
   if (surface !== 'main') return;
   setLiveDot(state.streamConnected);
   setStatus(statusTextFor(state.mode, state.streamConnected));
-  if (isSettingsSurfaceVisible()) renderSyncPanel();
 }
 
 function renderStatsUpdate() {
@@ -18800,18 +11035,6 @@ function renderStatsUpdate() {
   if (surface !== 'main') return;
   render();
   if (!isSettingsSurfaceVisible()) return;
-  preserveSettingsPanelScroll(() => {
-    refreshAccountOwnerReadings();
-    renderSettingsSummaries();
-    renderLimitProviderCheckboxes();
-    renderToolPreferences();
-    renderWslPanel();
-    renderExternalProviderStatus('volcengine');
-    renderExternalProviderStatus('kimi');
-    for (const form of state.settings?.limitAccountForms || []) {
-      if (limitProviderAccountGroup(form.id)) renderExternalProviderStatus(form.id);
-    }
-  });
   signalContentReady();
 }
 
@@ -18842,13 +11065,9 @@ function handleWindowVisibilityChange() {
   syncPluginLimitsDemand();
   syncPluginTrayDemand();
   pluginViewHost?.refreshDemand();
-  if (els.syncPanelSignal) els.syncPanelSignal.dataset.windowHidden = String(isRendererWindowHidden());
   if (!statsRenderScheduler.visibilityChanged()) return;
   if (isRendererWindowHidden()) cancelTokenRateBoost();
   else applyFloatingBubbleState(state.floatingBubble, { renderContent: false });
-  if (!isRendererWindowHidden() && state.settings?.hubMode === 'client' && hubBuildStatusRefreshDue()) {
-    void refreshHubBuildStatus();
-  }
   const settingsVisible = isSettingsSurfaceVisible();
   if (settingsDomSyncPending || (settingsVisible && !isNativeWindowTransfer())) syncSettingsForm();
   statsRenderScheduler.flush();
@@ -18885,7 +11104,6 @@ window.tokenMonitor.onStatsPush?.((payload) => {
     statsRenderScheduler.request();
     return;
   }
-  const wasStreamConnected = state.streamConnected;
   let incomingStats = null;
   if (payload.event === 'status') {
     state.streamConnected = Boolean(payload.data?.connected);
@@ -18936,10 +11154,6 @@ window.tokenMonitor.onStatsPush?.((payload) => {
     if (isRendererWindowHidden()) statsRenderScheduler.request();
     else renderConnectionStatus();
   }
-  if (!wasStreamConnected && state.streamConnected && state.settings?.hubMode === 'client') {
-    void refreshHubBuildStatus();
-    void syncContentForm?.refresh();
-  }
   if (incomingStats) {
     if (fixedPeriodRangesApi.isDerived(state.period)) {
       // Keep the currently rendered range stable while a new History revision is
@@ -18989,7 +11203,6 @@ const trayProviderImageOpticalSamples = new WeakMap();
 const trayProviderIconsRequested = new Set();
 let trayProviderIconsLoading = new Set();
 const trayProviderIconDeliveryGuard = window.TokenMonitorTrayProviderIcons.createTrayProviderIconDeliveryGuard();
-const trayComposers = {};
 let customTrayClockTimer = null;
 
 function providerImageOpticalSample(image) {
@@ -19738,15 +11951,9 @@ function trayDataUrlForMode(mode, size = 44, colors, options = {}) {
   return barsDataUrlForMode(mode, size, colors, options);
 }
 
-async function maybeUpdateBarsIcon(options = {}) {
-  if (options.refreshComposers !== false && isSettingsSurfaceVisible()) {
-    refreshTrayComposers(options);
-    if (edgeDockAvailable() && state.settings?.edgeDockEnabled === true) edgeDockComposer?.render();
-    if (state.appInfo?.platform === 'darwin' && state.settings?.notchEnabled === true) notchItemsComposer?.render();
-  } else {
-    syncTrayProviderIconDemand();
-    syncCustomTrayClockTimer();
-  }
+async function maybeUpdateBarsIcon() {
+  syncTrayProviderIconDemand();
+  syncCustomTrayClockTimer();
   const mode = state.settings?.trayContent;
   if (!window.TokenMonitorTrayText.isGeneratedTrayIconMode(mode)) return;
   if (!window.tokenMonitor.setTrayIcons) return;
@@ -19756,297 +11963,6 @@ async function maybeUpdateBarsIcon(options = {}) {
   const colors = window.TokenMonitorTrayText.trayGeneratedIconColors(state.appInfo?.platform, state.systemDarkUi);
   const dataUrl = trayDataUrlForMode(mode, 44, colors, { trayInk: true });
   try { await window.tokenMonitor.setTrayIcons({ [mode]: dataUrl || null }); } catch (_) {}
-}
-
-function trayComposerProviderIcon(provider) {
-  const id = provider === 'auto' ? 'app' : provider;
-  const cached = trayProviderImages[id];
-  if (cached) {
-    try {
-      return providerImageToPngDataUrl(cached, 44, false, {
-        templateColor: floatingBubbleGeneratedColors().text
-      });
-    } catch (_) {}
-  }
-  if (id === 'app') return '../../../assets/icons/tray-token-monitor.png';
-  const module = pluginLimitMetadata(id);
-  const icon = module?.presentation?.icon;
-  if (icon?.data) return icon.data;
-  if (icon?.native) return window.TokenMonitorTrayProviderIcons.trayProviderIconSources([icon.native])[icon.native] || '';
-  return module?.identityIcon || window.TokenMonitorTrayProviderIcons.trayProviderIconSources([id])[id] || '';
-}
-
-function trayComposerProviderChoices(currentProviders = [], options = {}) {
-  const current = new Set(
-    (Array.isArray(currentProviders) ? currentProviders : [currentProviders])
-      .map((provider) => String(provider || '').trim().toLowerCase())
-      .filter((provider) => provider && provider !== 'auto')
-  );
-  const available = new Set([...trayLayoutApi.providerOptions(desktopSurfaceStats() || {}).map(entry => entry.value), ...(state.pluginCatalog?.limits?.modules || []).map(module => module.id)]);
-  const includeAll = options.includeAll === true;
-  const catalogue = includeAll ? [...TRAY_ICON_PROVIDERS, ...(state.pluginCatalog?.limits?.modules || [])] : desktopLimitProviders();
-  for (const id of current) if (!catalogue.some(provider => provider.id === id) && id.startsWith('plugin:')) {
-    catalogue.push({ id, label: pluginLimitMetadata(id)?.label || id });
-  }
-  return [
-    {
-      value: 'auto',
-      label: t('trayComposer.provider.auto'),
-      detail: t('trayComposer.provider.autoDetail'),
-      icon: trayComposerProviderIcon('auto')
-    },
-    ...catalogue
-      .filter((provider) => includeAll || available.has(provider.id) || current.has(provider.id))
-      .map((provider) => ({
-        value: provider.id,
-        label: provider.label,
-        detail: includeAll || available.has(provider.id) ? '' : t('trayComposer.provider.unavailable'),
-        icon: trayComposerProviderIcon(provider.id)
-      }))
-  ];
-}
-
-function trayComposerAccountChoices(provider) {
-  const stats = desktopSurfaceStats() || {};
-  const raw = provider === 'auto'
-    ? desktopLimitProviders().flatMap((entry) => trayLayoutApi.accountOptions(stats, entry.id, t))
-    : trayLayoutApi.accountOptions(stats, provider, t);
-  return raw.map((entry) => ({
-    value: entry.value,
-    label: entry.label,
-    detail: desktopLimitProviders().find((providerEntry) => providerEntry.id === entry.provider?.provider)?.label || entry.provider?.provider || '',
-    icon: trayComposerProviderIcon(entry.provider?.provider)
-  }));
-}
-
-function trayComposerSourcePreview(source) {
-  const item = trayLayoutApi.createTrayLayoutItem('singleBar');
-  item.rows = [{ ...item.rows[0], ...source }];
-  return renderCustomTrayLayout(
-    statsForTrayComposer(),
-    { version: trayLayoutApi.VERSION, items: [item] },
-    32,
-    floatingBubbleGeneratedColors(),
-    { templateIconColor: floatingBubbleGeneratedColors().text }
-  );
-}
-
-function trayComposerWindowChoices(source) {
-  const choices = trayLayoutApi.sourceWindowOptions(
-    desktopSurfaceStats() || {},
-    source
-  ).map((entry) => {
-    const selectedWindow = entry.selection?.window || entry.window;
-    return {
-      value: entry.value,
-      label: trayComposerWindowLabel(entry),
-      preview: trayComposerSourcePreview({ ...source, window: entry.value }),
-      credits: selectedWindow?.metric === 'credits'
-    };
-  });
-  if (choices.length) return choices;
-  return [{
-    value: 'primary',
-    label: t('trayComposer.window.primary'),
-    preview: trayComposerSourcePreview({ ...source, window: 'primary' })
-  }];
-}
-
-function trayComposerWindowLabel(entry) {
-  const kind = String(entry.kind || 'other').toLowerCase();
-  const kindKey = `trayComposer.window.${kind}`;
-  const translatedKind = t(kindKey);
-  const kindLabel = translatedKind === kindKey ? t('trayComposer.window.primary') : translatedKind;
-  const rawLabel = String(entry.label || '').trim();
-  const normalizedLabel = rawLabel.toLowerCase();
-  const redundantLabels = new Set([kind, 'session', 'daily', 'weekly', 'billing', 'total']);
-  if (!rawLabel || redundantLabels.has(normalizedLabel)) return kindLabel;
-  return `${kindLabel} · ${rawLabel}`;
-}
-
-function previewItemForStyle(style) {
-  return trayLayoutApi.createTrayLayoutItem(style);
-}
-
-function renderTrayComposerItem(item, options = {}) {
-  return renderCustomTrayLayout(
-    statsForTrayComposer(),
-    { version: trayLayoutApi.VERSION, items: [item] },
-    36,
-    floatingBubbleGeneratedColors(),
-    { templateIconColor: floatingBubbleGeneratedColors().text, ...options }
-  );
-}
-
-function renderTrayComposerFontPreview(item, fontStyle, options = {}) {
-  return renderTrayComposerItem({ ...item, fontStyle }, options);
-}
-
-function trayPreviewUsageIconId(stats, mode) {
-  if (mode === 'icon') return 'app';
-  const period = ['tokensAll', 'costAll', 'bothAll'].includes(mode) ? 'allTime'
-    : ['tokensMonth', 'costMonth', 'bothMonth'].includes(mode) ? 'month' : 'today';
-  const metric = ['cost', 'costMonth', 'costAll'].includes(mode) ? 'cost' : 'tokens';
-  return window.TokenMonitorTrayText.pickUsageProviderId(
-    stats,
-    metric,
-    period,
-    Object.keys(trayProviderImages)
-  ) || 'app';
-}
-
-function joinTrayPreviewCanvases(segments, height = 44, gap = Math.max(1, Math.round(height * 0.03))) {
-  const visible = segments.filter(Boolean);
-  if (!visible.length) return '';
-  const canvas = document.createElement('canvas');
-  canvas.width = visible.reduce((width, segment) => width + segment.width, 0) + gap * Math.max(0, visible.length - 1);
-  canvas.height = height;
-  const ctx = canvas.getContext('2d');
-  let x = 0;
-  for (const segment of visible) {
-    ctx.drawImage(segment, x, 0);
-    x += segment.width + gap;
-  }
-  return canvas.toDataURL('image/png');
-}
-
-function renderStandardUsageTrayPreview(mode, stats) {
-  const height = 44;
-  const colors = floatingBubbleGeneratedColors();
-  const showProviderBadge = state.settings?.showTrayProviderBadge === true;
-  const icon = renderCustomTrayItemCanvas(
-    { type: 'icon', provider: trayPreviewUsageIconId(stats, mode) },
-    height,
-    colors,
-    {
-      showProviderBadge,
-      templateIconColor: showProviderBadge ? '' : colors.text
-    }
-  );
-  // Windows and Linux only get the icon; their text lives in the tooltip, so
-  // previewing a title there would advertise something the tray never draws.
-  if (mode === 'icon' || !window.TokenMonitorTrayText.trayShowsTitle(state.appInfo?.platform)) {
-    return joinTrayPreviewCanvases([icon], height);
-  }
-
-  const text = window.TokenMonitorTrayText.formatTrayText(
-    stats,
-    mode,
-    currentCurrency(),
-    compactTokenDisplayOptions()
-  );
-  const title = text
-    ? renderCustomTrayItemCanvas({ type: 'text', text, fontStyle: 'normal' }, height, colors)
-    : null;
-  return joinTrayPreviewCanvases([icon, title], height);
-}
-
-function renderStandardTrayPreview(mode, stats) {
-  if (window.TokenMonitorTrayText.isGeneratedTrayIconMode(mode)) {
-    const colors = floatingBubbleGeneratedColors();
-    return {
-      // Match the same high-resolution source that main resizes to the tray's 20 px height.
-      generatedSrc: trayDataUrlForMode(mode, 44, colors, {
-        stats,
-        templateIconColor: colors.text
-      })
-    };
-  }
-  return { src: renderStandardUsageTrayPreview(mode, stats) };
-}
-
-function trayComposerPreview(surface) {
-  if (surface === 'notch') {
-    return { src: renderCustomTrayLayout(statsForTrayComposer(), state.settings?.notchCustomLayout, currentFloatingBubbleBitmapHeight(), floatingBubbleGeneratedColors(), { showProviderBadge: false }) };
-  }
-  const isTray = surface === 'tray';
-  const contentKey = isTray ? 'trayContent' : 'floatingBubbleContent';
-  const layoutKey = isTray ? 'trayCustomLayout' : 'floatingBubbleCustomLayout';
-  const mode = state.settings?.[contentKey] || (isTray ? 'tokens' : 'icon');
-  const stats = statsForTrayComposer();
-  if (isTray) return renderStandardTrayPreview(mode, stats);
-  if (window.TokenMonitorTrayText.isGeneratedTrayIconMode(mode)) {
-    // Mirror renderFloatingBubbleContent exactly: the bubble draws provider
-    // icons in colour, so no templateIconColor here — that is a menu-bar-only
-    // requirement and would preview the bubble as monochrome.
-    return {
-      src: trayDataUrlForMode(mode, currentFloatingBubbleBitmapHeight(), floatingBubbleGeneratedColors(), {
-        stats,
-        layout: state.settings?.[layoutKey],
-        contentOnly: mode === 'barsAllSessions' || mode === 'limitsAllSessions',
-        providerContrastHalo: true,
-        showProviderBadge: false
-      })
-    };
-  }
-  if (mode === 'icon') return { text: 'Σ' };
-  return {
-    text: window.TokenMonitorTrayText.formatTrayText(
-      stats,
-      mode,
-      currentCurrency(),
-      compactTokenDisplayOptions()
-    ) || '—'
-  };
-}
-
-function activateTrayComposer(surface) {
-  const isTray = surface === 'tray';
-  const contentKey = isTray ? 'trayContent' : 'floatingBubbleContent';
-  const input = isTray ? els.trayContentInput : els.floatingBubbleContentInput;
-  state.settings[contentKey] = 'custom';
-  if (input) input.value = 'custom';
-  if (isTray) void maybeUpdateBarsIcon();
-  else renderFloatingBubbleContent();
-  refreshTrayComposers();
-  void saveSettings({ [contentKey]: 'custom' });
-}
-
-function createTrayComposer(surface) {
-  const isTray = surface === 'tray';
-  const isNotch = surface === 'notch';
-  const root = isNotch ? els.notchComposer : isTray ? els.trayComposer : els.floatingBubbleComposer;
-  const layoutKey = isNotch ? 'notchCustomLayout' : isTray ? 'trayCustomLayout' : 'floatingBubbleCustomLayout';
-  const contentKey = isTray ? 'trayContent' : 'floatingBubbleContent';
-  return window.TokenMonitorTrayComposer.createTrayComposer({
-    root,
-    surface,
-    layoutApi: trayLayoutApi,
-    getLayout: () => state.settings?.[layoutKey],
-    getStylePreview: (style) => renderTrayComposerItem(
-      previewItemForStyle(style),
-      {
-        showProviderBadge: isTray && state.settings?.showTrayProviderBadge === true,
-        spacerGuide: style === 'spacer'
-      }
-    ),
-    getFontStylePreview: (item, fontStyle) => renderTrayComposerFontPreview(item, fontStyle, {
-      showProviderBadge: isTray && state.settings?.showTrayProviderBadge === true
-    }),
-    renderItem: (item) => renderTrayComposerItem(item, {
-      showProviderBadge: isTray && state.settings?.showTrayProviderBadge === true
-    }),
-    getPreview: () => trayComposerPreview(surface),
-    isEditable: () => isNotch || state.settings?.[contentKey] === 'custom',
-    onCustomize: () => activateTrayComposer(surface),
-    pluginChoices: () => (state.pluginCatalog?.plugins || []).filter(plugin => plugin.status === 'active')
-      .flatMap(plugin => (plugin.views || []).filter(view => view.surfaces.includes('tray')).map(view => ({ ref: view.ref, title: `${plugin.name} · ${view.title || view.ref}` }))),
-    providerChoices: trayComposerProviderChoices,
-    accountChoices: trayComposerAccountChoices,
-    windowChoices: trayComposerWindowChoices,
-    label: t,
-    onLayoutChange: (nextLayout, { commit }) => {
-      state.settings[layoutKey] = trayLayoutApi.normalizeTrayLayout(nextLayout);
-      observeDisplayLiveTokenRates(desktopSurfaceStats());
-      if (isTray) void maybeUpdateBarsIcon({ refreshComposers: commit });
-      else if (isNotch) { if (commit) refreshTrayComposers(); }
-      else {
-        renderFloatingBubbleContent();
-        if (commit) refreshTrayComposers();
-      }
-      if (commit) void saveSettings({ [layoutKey]: state.settings[layoutKey] });
-    }
-  });
 }
 
 function syncCustomTrayClockTimer() {
@@ -20067,22 +11983,6 @@ function syncCustomTrayClockTimer() {
     clearInterval(customTrayClockTimer);
     customTrayClockTimer = null;
   }
-}
-
-function refreshTrayComposers(options) {
-  if (isSettingsSurfaceVisible()) syncTrayProviderIconDemand();
-  const surfaces = [
-    { id: 'tray', root: els.trayComposer, visible: true },
-    { id: 'floatingBubble', root: els.floatingBubbleComposer, visible: true },
-    { id: 'notch', root: els.notchComposer, visibilityRoot: els.notchComposerDetails, visible: state.appInfo?.platform === 'darwin' && state.settings?.notchSummaryMode === 'custom' }
-  ];
-  window.TokenMonitorTrayComposer.syncTrayComposerSurfaces(
-    surfaces,
-    trayComposers,
-    createTrayComposer
-  );
-  Object.values(trayComposers).forEach((composer) => composer?.refresh(options));
-  syncCustomTrayClockTimer();
 }
 
 function loadImage(src) {
@@ -20161,9 +12061,6 @@ function trayProviderIconDemand() {
     layouts: ['trayCustomLayout', 'floatingBubbleCustomLayout', 'notchCustomLayout']
       .map((key) => state.settings?.[key])
   });
-  if (isSettingsSurfaceVisible()) {
-    for (const { provider } of statsForTrayComposer().limits.providers) demand.add(provider);
-  }
   return [...demand].filter((id) => trayIconProviderIds.has(id));
 }
 
@@ -20235,54 +12132,6 @@ async function deliverTrayProviderIcons(showBadge = state.settings?.showTrayProv
   renderFloatingBubbleContent();
 }
 
-function setAccountGroupExpanded(prefix, expanded, stateKey) {
-  const toggle = document.getElementById(`${prefix}SettingsToggle`);
-  const details = document.getElementById(`${prefix}SettingsDetails`);
-  const group = document.getElementById(`${prefix}AccountGroup`) || document.getElementById(`${prefix}CookieGroup`);
-  if (!toggle || !details) return;
-  const next = Boolean(expanded);
-  if (stateKey) state[stateKey] = next;
-  accountShellApi.setExpanded({
-    toggle, details, group, expanded: next,
-    onChange: (open) => syncLimitProviderAccountExpansion(prefix, open)
-  });
-}
-
-function syncLimitProviderAccountExpansion(providerId, expanded) {
-  if (!LIMIT_PROVIDER_ACCOUNT_NODES[providerId] && !limitAccountForm(providerId)) return;
-  if (expanded) {
-    setLimitProviderSettingsExpanded(providerId);
-  } else if (state.limitProviderSettingsExpanded === providerId) {
-    setLimitProviderSettingsExpanded('');
-  }
-}
-
-
-
-
-
-
-
-
-
-function setThirdPartyAdapterFields(...args) { return legacyAccountOwners.thirdparty.setThirdPartyAdapterFields(...args); }
-
-
-
-
-
-
-
-
-function setCursorStatusText(el, text) {
-  if (el.textContent !== text) el.textContent = text;
-  if (el.getAttribute('aria-label') !== text) el.setAttribute('aria-label', text);
-}
-
-
-function renderCodexAccounts(...args) { return legacyAccountOwners.codex.renderCodexAccounts(...args); }
-
-
 // Account cards reflect THIS machine's configured credential, so read the
 // local device's RAW limits from state.stats.devices — NOT the collapsed
 // state.stats.limits.providers. In sync mode, aggregateLimits() collapses a
@@ -20300,817 +12149,6 @@ function localDeviceLimitsProviders() {
   );
 }
 
-// Settings can paint a just-completed local probe before the usage/Hub
-// snapshot catches up. Keep the per-device presentation once it has caught up.
-function settingsLocalDeviceLimitsProviders() {
-  const deviceId = state.settings?.deviceId || '';
-  if (settingsLocalLimits?.deviceId !== deviceId) return localDeviceLimitsProviders();
-  const local = settingsLocalLimits.limits;
-  const published = state.stats?.devices?.find(device => device.deviceId === deviceId)?.limits;
-  if (published?.updatedAt && published.updatedAt >= local.updatedAt) {
-    if (published.updatedAt > local.updatedAt) return localDeviceLimitsProviders();
-    // Millisecond timestamps can tie across different quota results. Only
-    // hand back to the published presentation when it contains the result.
-    const publishedRows = (published.providers || []).map(({ stale: _stale, ...row }) => row);
-    if (JSON.stringify(publishedRows) === JSON.stringify(local.providers)) return localDeviceLimitsProviders();
-  }
-  return accountIdentityApi.localDeviceLimitsProviders({ devices: [settingsLocalLimits] }, deviceId);
-}
-
-function localProviderStatus(name) {
-  const localProviders = localDeviceLimitsProviders();
-  if (localProviders !== null) {
-    return localProviders.find((provider) => provider.provider === name) || null;
-  }
-  return (state.stats?.limits?.providers || []).find((provider) => provider.provider === name) || null;
-}
-
-// Automatic account rows must not promote a Hub aggregate to a local login.
-function strictLocalProviderStatuses(name) {
-  const localDeviceId = state.settings?.deviceId || '';
-  if (!localDeviceId && Array.isArray(state.stats?.devices)) return [];
-  const local = settingsLocalDeviceLimitsProviders();
-  const providers = local !== null ? local
-    : state.mode !== 'sync' && (!state.settings?.hubMode || state.settings.hubMode === 'local')
-      ? state.stats?.limits?.providers || [] : [];
-  return providers.filter(provider => provider.provider === name
-    && (!provider.sourceDeviceId || provider.sourceDeviceId === localDeviceId));
-}
-
-function localProviderStatuses(name) {
-  const localProviders = settingsLocalDeviceLimitsProviders();
-  const providers = localProviders !== null
-    ? localProviders
-    : (state.stats?.limits?.providers || []);
-  return providers.filter((provider) => provider.provider === name);
-}
-
-
-
-
-
-
-
-function renderWorkbuddyStatus(...args) { return legacyAccountOwners.workbuddy.renderWorkbuddyStatus(...args); }
-
-
-function renderAntigravityStatus(...args) { return legacyAccountOwners.antigravity.renderAntigravityStatus(...args); }
-
-
-function renderMimoStatus(...args) { return legacyAccountOwners.mimo.renderMimoStatus(...args); }
-
-function clearDisabledLimitProviderPendingChecks(enabledProviders) {
-  for (const providerName of (state.settings?.limitAccountForms || []).map((form) => form.id)) {
-    if (!enabledProviders.has(providerName)) clearExternalProviderCheckPending(providerName);
-  }
-}
-
-function externalProviderForAccount(providerName) {
-  // Muse's manual credential panel owns only the web session, not its CLI login.
-  const provider = providerName === 'muse'
-    ? localProviderStatuses('muse').find((row) => row.source === 'web') || null
-    : localProviderStatus(providerName);
-  const config = limitAccountForm(providerName)?.status;
-  const pendingSince = Number(config ? state[config.pendingKey] : 0);
-  if (!provider || !pendingSince) return provider;
-  const updatedAt = Date.parse(provider.updatedAt || '');
-  if (!Number.isFinite(updatedAt) || updatedAt < pendingSince) return null;
-  state[config.pendingKey] = 0;
-  cancelExternalProviderCheckSettle(providerName);
-  externalProviderCheckSettled.delete(providerName);
-  return provider;
-}
-
-function externalProviderAccountLinked(providerName) {
-  const config = limitAccountForm(providerName)?.status;
-  const provider = externalProviderForAccount(providerName);
-  return Boolean(config && state.settings?.[config.configuredKey]) && provider?.status === 'ok';
-}
-
-function setAccountPanelMessage(providerName, message) {
-  if (message) state.accountPanelMessages[providerName] = message;
-  else delete state.accountPanelMessages[providerName];
-}
-
-const externalProviderCheckSettleTimers = new Map();
-const externalProviderCheckSettled = new Set();
-const EXTERNAL_PROVIDER_CHECK_SETTLE_MS = 15_000;
-
-function cancelExternalProviderCheckSettle(providerName) {
-  const timer = externalProviderCheckSettleTimers.get(providerName);
-  if (timer === undefined) return;
-  clearTimeout(timer);
-  externalProviderCheckSettleTimers.delete(providerName);
-}
-
-function scheduleExternalProviderCheckSettle(providerName) {
-  cancelExternalProviderCheckSettle(providerName);
-  const timer = setTimeout(() => {
-    externalProviderCheckSettleTimers.delete(providerName);
-    const config = limitAccountForm(providerName)?.status;
-    if (!config || Number(state[config.pendingKey] || 0) <= 0) return;
-    // Stop the spinner, but keep the save-time cutoff: a record dated before
-    // this save must never be able to confirm the new credential.
-    externalProviderCheckSettled.add(providerName);
-    renderExternalProviderStatus(providerName);
-  }, EXTERNAL_PROVIDER_CHECK_SETTLE_MS);
-  externalProviderCheckSettleTimers.set(providerName, timer);
-}
-
-function markExternalProviderCheckPending(providerName, checkedSince = Date.now()) {
-  const config = limitAccountForm(providerName)?.status;
-  if (!config) return;
-  state[config.pendingKey] = checkedSince;
-  externalProviderCheckSettled.delete(providerName);
-  clearExternalProviderPendingStatus(providerName);
-  scheduleExternalProviderCheckSettle(providerName);
-}
-
-function clearExternalProviderCheckPending(providerName) {
-  cancelExternalProviderCheckSettle(providerName);
-  externalProviderCheckSettled.delete(providerName);
-  const config = limitAccountForm(providerName)?.status;
-  if (config) state[config.pendingKey] = 0;
-}
-
-function clearExternalProviderPendingStatus(providerName) {
-  if (providerName === 'muse') {
-    // Only this device's Web Cookie changed. Keep its CLI and remote readings.
-    const localDeviceId = state.settings?.deviceId || '';
-    const keepSource = (provider) => provider.provider !== 'muse' || provider.source !== 'web';
-    const localDevice = state.stats?.devices?.find((device) => device.deviceId === localDeviceId);
-    if (Array.isArray(localDevice?.limits?.providers)) {
-      localDevice.limits.providers = localDevice.limits.providers.filter(keepSource);
-    }
-    if (Array.isArray(state.stats?.limits?.providers)) {
-      state.stats.limits.providers = state.stats.limits.providers.filter((provider) => keepSource(provider)
-        || (provider.sourceDeviceId
-          ? provider.sourceDeviceId !== localDeviceId
-          : Array.isArray(state.stats?.devices)));
-    }
-    return;
-  }
-  if (!Array.isArray(state.stats?.limits?.providers)) return;
-  state.stats.limits.providers = state.stats.limits.providers.filter((provider) => provider.provider !== providerName);
-}
-
-
-
-
-
-
-
-function apiKeyAccountStatusText(providerName, provider, configured, source, enabled = true) {
-  if (providerName === 'alibaba' && provider?.source === 'cli') source = 'cli';
-  const accountStatus = limitProviderPresentationApi.apiKeyAccountStatus(provider, configured, enabled);
-  if (accountStatus === 'linked') {
-    // A ZCode-discovered login is an OAuth-style link, not a pasted API key,
-    // so it reads as connected the way Zed's linked sessions do.
-    const linkedKey = providerName === 'zai' && source === 'zcode-auto'
-      ? 'settings.zai.statusLinked'
-      : providerName === 'factory' && source === 'droid-env'
-        ? 'settings.factory.statusDroidEnv'
-        : providerName === 'cline' && source === 'cline-signin'
-          ? 'settings.cline.statusSignin'
-          : null;
-    return t(linkedKey || (source === 'env' ? `settings.${providerName}.statusEnv` : `settings.${providerName}.statusSet`));
-  }
-  if (accountStatus === 'invalid') {
-    // Cline's two lanes refuse in different places, and this row names the lane the
-    // credential came from rather than always the key field: Cline owns recovery for
-    // the discovered sign-in, while Token Monitor owns the configured API key. Every
-    // other provider here keeps the one statusInvalid string.
-    const invalidKey = providerName === 'cline' && source === 'cline-signin'
-      ? 'settings.cline.statusSigninInvalid'
-      : `settings.${providerName}.statusInvalid`;
-    return t(invalidKey);
-  }
-  if (accountStatus === 'notConfigured') return t(`settings.${providerName}.statusNotSet`);
-  const statusKeys = {
-    checking: 'settings.common.checking',
-    disabled: 'settings.limits.status.disabled',
-    limited: 'settings.common.limited',
-    unavailable: 'settings.common.unavailable',
-    notChecked: 'settings.common.notChecked',
-    error: 'settings.common.error'
-  };
-  return t(statusKeys[accountStatus] || 'settings.common.error');
-}
-
-function setExternalAccountExpanded(providerName, expanded) {
-  const details = document.getElementById(`${providerName}SettingsDetails`);
-  const toggle = document.getElementById(`${providerName}SettingsToggle`);
-  if (!details || !toggle) return;
-  const next = Boolean(expanded);
-  state[`${providerName}AccountExpanded`] = next;
-  accountShellApi.setExpanded({
-    toggle, details, group: limitProviderAccountGroup(providerName), expanded: next,
-    onChange: (open) => syncLimitProviderAccountExpansion(providerName, open)
-  });
-}
-
-
-
-
-
-function claudeAccountStatusText(...args) { return legacyAccountOwners.claude.claudeAccountStatusText(...args); }
-
-function renderClaudeWebAccounts(...args) { return legacyAccountOwners.claude.renderClaudeWebAccounts(...args); }
-
-function renderExternalProviderStatus(providerName) {
-  const config = limitAccountForm(providerName)?.status;
-  const statusEl = document.getElementById(`${providerName}AccountStatus`);
-  const openBtn = document.getElementById(`${providerName}OpenBrowser`);
-  const logoutBtn = document.getElementById(`${providerName}LogoutButton`);
-  const manualPanel = document.getElementById(`${providerName}ManualPanel`);
-  const errorEl = document.getElementById(`${providerName}ErrorMessage`);
-  const retained = providerName === 'volcengine' && state.settings?.volcengineFixedCredentialsStored === true;
-  if (providerName === 'volcengine') {
-    const fixedForm = document.getElementById('volcengineFixedCredentialForm');
-    fixedForm?.classList.toggle('hidden', !retained);
-    if (fixedForm && !retained) fixedForm.open = false;
-    if (fixedForm && retained) {
-      for (const key of ['volcengineRegion', 'volcengineAgentRegion']) {
-        const input = document.getElementById(`${key}Input`);
-        const region = state.settings[key] || '';
-        // Follow stored settings until the user edits the value, including
-        // intentionally clearing it to fall back to the provider's region.
-        const unchanged = input.value === (input.defaultValue || '');
-        input.defaultValue = region;
-        if (unchanged) input.value = region;
-      }
-    }
-  }
-  if (!retained && statusEl && limitAccountForm(providerName)?.accountSlots && !limitAccountForm(providerName)?.accountSlotOwner) {
-    const summary = accountSlotPanels.get(providerName)?.summary();
-    if (summary?.total) {
-      setCursorStatusText(statusEl, t('settings.slots.connectedCount', summary));
-      return;
-    }
-    const cliSetup = providerName === 'volcengine' && limitProviderEnabled(providerName)
-      && strictLocalProviderStatuses(providerName).find(row => row.source === 'cli' && row.status === 'notConfigured' && !row.stale);
-    setCursorStatusText(statusEl, cliSetup
-      ? translatedLimitProviderTag(limitProviderPresentationApi.limitProviderStatusLabel(cliSetup))
-      : t(limitAccountForm(providerName).emptyKey));
-    return;
-  }
-  if (!config || !statusEl || !openBtn || !logoutBtn || !manualPanel || !errorEl) return;
-
-  const source = state.settings?.[config.sourceKey] || '';
-  const wasPending = Number(state[config.pendingKey] || 0) > 0;
-  const provider = externalProviderForAccount(providerName);
-  // The message line is state, not DOM: this runs on every stats push, and a
-  // line written straight into the element would be wiped by the next one.
-  // A "saved but not yet confirmed" notice retires once a record newer than
-  // the save arrives, because the pill then carries the real answer.
-  if (state.accountPanelMessages[providerName]?.untilChecked && provider) {
-    delete state.accountPanelMessages[providerName];
-  }
-  const message = state.accountPanelMessages[providerName];
-  errorEl.textContent = message ? t(message.key, message.params) : '';
-  errorEl.classList.toggle('hidden', !message);
-  errorEl.classList.toggle('error', message?.tone !== 'notice');
-  const cliAccount = providerName === 'alibaba' && provider?.source === 'cli';
-  const configured = Boolean(state.settings?.[config.configuredKey] || cliAccount);
-  const enabled = limitProviderEnabled(providerName);
-  const settled = externalProviderCheckSettled.has(providerName);
-  const pending = enabled && Number(state[config.pendingKey] || 0) > 0 && !settled;
-  const linked = externalProviderAccountLinked(providerName);
-  // A pending check that comes back linked folds the panel: the refresh that
-  // followed the save may have returned before the new record did.
-  if (wasPending && !pending && linked) setExternalAccountExpanded(providerName, false);
-  const form = limitAccountForm(providerName);
-  if (form) limitAccountPanelsApi.syncCredentialFields(form, { document, settings: state.settings });
-  if (providerName === 'claude') renderClaudeWebAccounts();
-  // Once the settle window lapses without a fresh record, show "not checked"
-  // instead of a permanent spinner; the cutoff above still blocks the old
-  // record from being read as a confirmed link.
-  const statusProvider = provider || (settled && configured && enabled ? { status: 'noSyncedData' } : null);
-  let statusText = pending ? t('settings.common.checking')
-    : apiKeyAccountStatusText(providerName, statusProvider, configured, source, enabled);
-  if (cliAccount && !pending) statusText = `CLI · ${statusText}`;
-  setCursorStatusText(statusEl, providerName === 'claude' && !pending
-    ? claudeAccountStatusText(statusText) : statusText);
-  // A local ZCode install keeps the Z.ai row honest when unchecked: the
-  // auto-discovered plans still exist, so the pill shows auto-detect instead
-  // of the final "disabled" state the generic seven-state map lands on.
-  if (providerName === 'zai' && !enabled && state.settings?.zcodeLoginDetected === true) {
-    setCursorStatusText(statusEl, t('settings.limits.connection.autoDetect'));
-  }
-  manualPanel.classList.toggle('hidden', linked && !limitAccountForm(providerName)?.accountSlots);
-  openBtn.classList.toggle('hidden', linked);
-  if (providerName === 'claude') {
-    const showForm = legacyAccountOwners.claude.editor.open ?? (!(state.settings?.claudeManagedAccounts || []).length && !state.settings?.claudeWebLegacyCookieConfigured);
-    manualPanel.classList.toggle('hidden', !showForm);
-    document.getElementById('claudeWebOrganizationRow')?.classList.toggle('hidden', !showForm || ![...(document.getElementById('claudeWebOrganizationIdInput')?.options || [])].some(option => option.value));
-    openBtn.classList.remove('hidden');
-  }
-  const discoveredLogin = (providerName === 'zai' && source === 'zcode-auto')
-    || (providerName === 'cline' && source === 'cline-signin')
-    || cliAccount
-    || providerName === 'hark';
-  if (discoveredLogin) {
-    // The discovered login is not user-entered, so the override input and the
-    // console link stay reachable instead of hiding behind linked. Cline's stored
-    // sign-in is the same situation as Zai's ZCode login.
-    manualPanel.classList.remove('hidden');
-    openBtn.classList.remove('hidden');
-  }
-  const canClearConfiguredCredential = retained || (source === 'settings' && configured);
-  logoutBtn.classList.toggle('hidden', !canClearConfiguredCredential);
-  if (providerName === 'claude') logoutBtn.classList.add('hidden');
-  renderSettingsSummaries();
-}
-
-function renderOpenCodeProfiles(...args) { return legacyAccountOwners.opencode.renderOpenCodeProfiles(...args); }
-
-// A merge that would land two credentials of the same kind on one account is
-// refused rather than resolved: confirming that two accounts are the same is a
-// different question from choosing which of two cookies to keep.
-
-// A merge confirmation names one specific proposal: this credential, into this
-// account. Editing the field withdraws it, so the click the main process
-// receives is consent to what the user is looking at.
-//
-// Hiding the button is not enough on its own, because the answer that offers it
-// arrives after an await: an edit made while that request is in flight is
-// overtaken by the reply, and the button comes back describing the proposal the
-// user has just moved on from. So a withdrawal advances a revision the reply is
-// checked against, and a reply from a superseded revision is dropped rather
-// than shown. The same rule reached four call sites by copy, which is why it
-// lives in one place now.
-//
-// There is deliberately one way to take an offer down. A plain hide looks
-// harmless on the cancel paths (Escape, a blur onto nothing) but leaves the
-// revision where it was, so the reply to the request the user just cancelled
-// still matched and put the button back — the original bug, reached through the
-// other door. Everything that ends an offer withdraws it.
-
-// Element ids for a row, from the account name.
-//
-// Reversible rather than sanitized. Replacing everything outside a safe set with
-// `_` is not injective, so two accounts a user is perfectly entitled to name —
-// `a b` and `a_b`, or `a/b` and `a_b` — landed on one id, and whichever rendered
-// first collected the other's status. `encodeURIComponent` is injective and
-// leaves no whitespace, which is the only thing an id may not contain.
-//
-// A counter would work too, but these two call sites are independent: one
-// renders the row, the other looks it up from a later status reply. A pure
-// function of the name cannot drift between them the way a shared table can.
-
-// One credential inside an expanded account. Renaming moves it to another
-// account name, which is what splits a binding apart or forms a new one;
-// deleting drops just this credential and leaves the rest of the account.
-
-
-// `ambient` counts toward both halves: it is a row in the list and it is what
-// the limits card reads on a machine with nothing configured, so leaving it out
-// reports "0/0" beside live quota.
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-function renderMinimaxApiKeys(...args) { return legacyAccountOwners.minimax.renderMinimaxApiKeys(...args); }
-
-function renderThirdPartyProfiles(...args) { return legacyAccountOwners.thirdparty.renderThirdPartyProfiles(...args); }
-
-function renderCursorStatus(...args) { return legacyAccountOwners.cursor.renderCursorStatus(...args); }
-
-// Every quota push reaches every account owner through one interface, so no
-// owner's rows or header can keep the status they had before a refresh
-// answered. Claude is the exception: its rows are derived from the readings,
-// so renderExternalProviderStatus('claude') rebuilds them with its header.
-function refreshAccountOwnerReadings() {
-  for (const owner of Object.values(legacyAccountOwners)) owner.refreshReadings?.();
-}
-
-
-
-let openCustomPricingForm = null;
-let modelAliasForm = null;
-let modelAliasSaveConflict = false;
-
-function setupModelAliasesUI() {
-  const toggle = document.getElementById('modelAliasesSettingsToggle');
-  if (!toggle) return;
-  toggle.addEventListener('click', () => setAccountGroupExpanded('modelAliases', !state.modelAliasesExpanded, 'modelAliasesExpanded'));
-  setAccountGroupExpanded('modelAliases', false, 'modelAliasesExpanded');
-  window.TokenMonitorHelpPopover.createHelpPopover({
-    trigger: document.getElementById('modelAliasGroupingHelpButton'),
-    popover: document.getElementById('modelAliasGroupingHelp'),
-    document,
-    align: 'center',
-    preferAbove: true
-  });
-  modelAliasForm = window.TokenMonitorModelAliasForm.createModelAliasForm({
-    document, t: (key, params) => t(key === 'settings.modelAliases.saveError' && modelAliasSaveConflict ? 'settings.sync.content.conflict' : key, params),
-    getAliases: () => state.settings?.modelAliases || {},
-    getBase: () => syncContentForm?.base(),
-    getGrouping: () => state.settings?.modelAliasGrouping || 'off',
-    getModelIds: () => [
-      ...customPricingFormApi.inUseModelIds(state.stats),
-      ...(state.settings?.customModelPricing || []).map(entry => entry.modelId)
-    ],
-    saveAliases: async (modelAliases, base) => {
-      modelAliasSaveConflict = false;
-      try {
-        await saveSettings({ modelAliases }, base);
-      } catch (error) {
-        modelAliasSaveConflict = window.TokenMonitorSyncContentForm.isConflictError(error);
-        throw error;
-      }
-    }
-  });
-  for (const input of document.querySelectorAll('input[name="modelAliasGrouping"]')) {
-    input.addEventListener('change', async () => {
-      if (!input.checked) return;
-      try { await saveSettings({ modelAliasGrouping: input.value }); } catch (_) { return; }
-      modelAliasForm?.syncSettings();
-    });
-  }
-}
-
-let customPricingRowsKey;
-let customPricingDisclosure;
-
-function customPricingMeta(ov) {
-  const parts = [];
-  if (typeof ov.inputPerM === 'number') parts.push(`${t('settings.customPricing.summaryInput')} $${ov.inputPerM}`);
-  if (typeof ov.outputPerM === 'number') parts.push(`${t('settings.customPricing.output')} $${ov.outputPerM}`);
-  if (typeof ov.cacheReadPerM === 'number') parts.push(`${t('settings.customPricing.summaryCacheRead')} $${ov.cacheReadPerM}`);
-  if (typeof ov.cacheWritePerM === 'number') parts.push(`${t('settings.customPricing.cacheWrite')} $${ov.cacheWritePerM}`);
-  if (typeof ov.cacheWrite1hPerM === 'number') parts.push(`${t('settings.customPricing.cacheWrite1h')} $${ov.cacheWrite1hPerM}`);
-  return parts.join(' · ');
-}
-
-function renderCustomPricing() {
-  if (!isSettingsSurfaceVisible()) return;
-  const listEl = document.getElementById('customPricingList');
-  const statusEl = document.getElementById('customPricingStatus');
-  if (!listEl || !customPricingDisclosure) return;
-  const overrides = state.settings?.customModelPricing || [];
-  const pricingBase = syncContentForm?.base();
-  if (statusEl) {
-    statusEl.textContent = overrides.length
-      ? t('settings.customPricing.count', { count: overrides.length })
-      : t('settings.customPricing.none');
-  }
-  const editLabel = t('settings.common.edit');
-  const removeLabel = t('settings.customPricing.remove');
-  const emptyLabel = t('settings.customPricing.empty');
-  const rows = overrides.map(override => ({ override, meta: customPricingMeta(override) }));
-  const rowsKey = JSON.stringify([rows, pricingBase?.identity, pricingBase?.revisions?.customPricing,
-    editLabel, removeLabel, emptyLabel, t('settings.collection.modelActions')]);
-  if (rowsKey === customPricingRowsKey) return;
-  customPricingRowsKey = rowsKey;
-  listEl.replaceChildren();
-  customPricingDisclosure.resetRows();
-  if (overrides.length === 0) {
-    const empty = document.createElement('p');
-    empty.className = 'settings-note';
-    empty.textContent = emptyLabel;
-    listEl.append(empty);
-    return;
-  }
-  for (const { override: ov, meta: summary } of rows) {
-    const row = document.createElement('div');
-    row.className = 'managed-account-row custom-pricing-row';
-    const main = document.createElement('button');
-    main.type = 'button';
-    main.className = 'managed-account-main custom-pricing-edit';
-    main.setAttribute('aria-description', editLabel);
-    customPricingDisclosure.trackRow(ov.modelId, main);
-    const openEditor = () => openCustomPricingForm?.(ov);
-    main.addEventListener('click', openEditor);
-    const name = document.createElement('div');
-    name.className = 'managed-account-email';
-    name.textContent = ov.modelId;
-    const meta = document.createElement('div');
-    meta.className = 'managed-account-meta';
-    meta.textContent = summary;
-    main.append(name, meta);
-    const menu = window.TokenMonitorModelAliasForm.createModelSettingsMenu(document, {
-      label: t('settings.collection.modelActions', { model: ov.modelId }),
-      editLabel,
-      removeLabel,
-      edit: openEditor,
-      remove: async () => {
-        const next = customPricingFormApi.removeOverride(overrides, ov.modelId);
-        try { await saveSettings({ customModelPricing: next }, pricingBase); } catch (_) { return; }
-        renderCustomPricing();
-      }
-    });
-    row.append(main, menu);
-    listEl.append(row);
-  }
-}
-
-function setupCustomPricingUI() {
-  const toggle = document.getElementById('customPricingSettingsToggle');
-  if (!toggle) return;
-  toggle.addEventListener('click', () => setAccountGroupExpanded('customPricing', !state.customPricingExpanded, 'customPricingExpanded'));
-  setAccountGroupExpanded('customPricing', false, 'customPricingExpanded');
-
-  const form = document.getElementById('customPricingForm');
-  const addButton = document.getElementById('customPricingAddButton');
-  customPricingDisclosure = window.TokenMonitorModelAliasForm.createModelEditorDisclosure(form, addButton);
-  const select = document.getElementById('customPricingModelSelect');
-  const manualInput = document.getElementById('customPricingModelInput');
-  const inputEl = document.getElementById('customPricingInput');
-  const outputEl = document.getElementById('customPricingOutput');
-  const cacheReadEl = document.getElementById('customPricingCacheRead');
-  const cacheWriteEl = document.getElementById('customPricingCacheWrite');
-  const cacheWrite1hEl = document.getElementById('customPricingCacheWrite1h');
-  const advanced = document.getElementById('customPricingAdvanced');
-  const advancedSummary = document.getElementById('customPricingAdvancedSummary');
-  const help = window.TokenMonitorHelpPopover.createHelpPopover({
-    trigger: document.getElementById('customPricingHelpButton'),
-    popover: document.getElementById('customPricingHelp'),
-    document,
-    align: 'center',
-    preferAbove: true
-  });
-  const rateFields = [
-    [inputEl, 'inputPerM'], [outputEl, 'outputPerM'], [cacheReadEl, 'cacheReadPerM'],
-    [cacheWriteEl, 'cacheWritePerM'], [cacheWrite1hEl, 'cacheWrite1hPerM']
-  ];
-  let lookupRevision = 0;
-  let pricingEdit = null;
-  const editedFields = new Set();
-  const hintEl = document.getElementById('customPricingHint');
-  const errorEl = document.getElementById('customPricingError');
-  const saveButton = document.getElementById('customPricingSaveButton');
-  const cancelButton = document.getElementById('customPricingCancelButton');
-  manualInput.placeholder = t('settings.customPricing.modelPlaceholder');
-
-  const showHint = (text) => { hintEl.textContent = text || ''; };
-  const showError = (text) => { errorEl.textContent = text || ''; errorEl.classList.toggle('hidden', !text); };
-  const selectedModelId = () => (select.value === '__manual__' ? manualInput.value.trim() : select.value);
-
-  const resetForm = () => {
-    lookupRevision += 1;
-    editedFields.clear();
-    advanced.open = false;
-    help.close();
-    for (const [el] of rateFields) el.value = '';
-    updateAdvancedSummary();
-    manualInput.value = ''; manualInput.classList.add('hidden');
-    for (const [el] of rateFields) {
-      const span = document.getElementById(el.id + 'Approx');
-      if (span) span.textContent = '';
-    }
-    showHint(''); showError('');
-  };
-
-  const populateModels = () => {
-    const ids = customPricingFormApi.inUseModelIds(state.stats);
-    select.replaceChildren();
-    const placeholder = document.createElement('option');
-    placeholder.value = '';
-    placeholder.textContent = t('settings.customPricing.selectModel');
-    select.append(placeholder);
-    for (const id of ids) {
-      const opt = document.createElement('option');
-      opt.value = id;
-      opt.textContent = id;
-      select.append(opt);
-    }
-    const manual = document.createElement('option');
-    manual.value = '__manual__';
-    manual.textContent = t('settings.customPricing.manualEntry');
-    select.append(manual);
-  };
-
-  const closeForm = () => {
-    // Keep the fields in place while the form collapses.
-    lookupRevision += 1;
-    help.close();
-    customPricingDisclosure.setOpen(false);
-  };
-  openCustomPricingForm = (prefill) => {
-    pricingEdit = { adding: !prefill, base: syncContentForm?.base(), entries: structuredClone(state.settings?.customModelPricing || []) };
-    resetForm();
-    populateModels();
-    if (prefill && prefill.modelId) {
-      const hasOption = [...select.options].some((o) => o.value === prefill.modelId);
-      if (hasOption) {
-        select.value = prefill.modelId;
-      } else {
-        select.value = '__manual__';
-        manualInput.classList.remove('hidden');
-        manualInput.value = prefill.modelId;
-      }
-      for (const [el, key] of rateFields) {
-        el.value = prefill[key] ?? '';
-        updateApproximation(el);
-      }
-      advanced.open = cacheWriteEl.value !== '' || cacheWrite1hEl.value !== '';
-    } else {
-      select.value = '';
-    }
-    const title = document.getElementById('customPricingFormTitle');
-    const titleKey = prefill ? 'settings.customPricing.edit' : 'settings.customPricing.add';
-    title.setAttribute('data-i18n', titleKey);
-    title.textContent = t(titleKey);
-    customPricingDisclosure.setOpen(true, prefill?.modelId);
-    accountShellApi.focusDisclosureControl(form, select.value === '__manual__' ? manualInput : select);
-  };
-
-  addButton.addEventListener('click', () => {
-    if (saveButton.disabled) return;
-    if (pricingEdit?.adding && !form.classList.contains('hidden')) closeForm();
-    else openCustomPricingForm();
-  });
-  cancelButton.addEventListener('click', closeForm);
-
-  select.addEventListener('change', async () => {
-    const revision = ++lookupRevision;
-    editedFields.clear();
-    advanced.open = false;
-    for (const [el] of rateFields) { el.value = ''; updateApproximation(el); }
-    showError('');
-    manualInput.classList.toggle('hidden', select.value !== '__manual__');
-    if (!select.value || select.value === '__manual__') { showHint(''); return; }
-    const id = select.value;
-    showHint(t('settings.customPricing.lookingUp'));
-    try {
-      const res = await window.tokenMonitor.lookupModelPricing(id);
-      if (revision !== lookupRevision) return;
-      if (res?.ok && res.result?.pricing) {
-        const p = customPricingFormApi.perMillionFromPricing(res.result);
-        for (const [el, key] of rateFields) {
-          if (!editedFields.has(key)) el.value = p[key] ?? '';
-          updateApproximation(el);
-        }
-        showHint(t('settings.customPricing.currentPrice', { key: res.result.matchedKey || id, source: res.result.source || '' }));
-      } else {
-        showHint(t('settings.customPricing.noCurrentPrice'));
-      }
-    } catch (_) {
-      if (revision !== lookupRevision) return;
-      showHint(t('settings.customPricing.noCurrentPrice'));
-    }
-  });
-
-  function updateAdvancedSummary() {
-    const count = [cacheWriteEl, cacheWrite1hEl].filter(el => el.value !== '').length;
-    advancedSummary.textContent = count ? t('settings.customPricing.advancedConfigured', { count }) : '';
-  }
-
-  function updateApproximation(el) {
-    updateAdvancedSummary();
-    const span = document.getElementById(el.id + 'Approx');
-    if (!span) return;
-    const v = Number(el.value);
-    span.textContent = (el.value !== '' && Number.isFinite(v)) ? `≈ ${formatCost(v)} / 1M` : '';
-  }
-
-  for (const [el, key] of rateFields) {
-    const writeDescription = el === cacheWrite1hEl ? ' customPricingWriteNote' : '';
-    el.setAttribute('aria-describedby', 'customPricingRateUnits customPricingCoverageNote customPricingHint customPricingError' + writeDescription);
-    el.addEventListener('input', () => {
-      editedFields.add(key);
-      updateApproximation(el);
-    });
-  }
-
-  saveButton.addEventListener('click', async () => {
-    showError('');
-    const modelId = selectedModelId();
-    if (!modelId) { showError(t('settings.customPricing.errorNoModel')); return; }
-    const entry = { modelId };
-    for (const [el, key] of rateFields) entry[key] = el.value === '' ? undefined : Number(el.value);
-    if (!customPricingFormApi.hasUsableBasePrice(entry)) {
-      if ([entry.cacheWritePerM, entry.cacheWrite1hPerM].some(value => value !== undefined && (!Number.isFinite(value) || value < 0))) advanced.open = true;
-      showError(t('settings.customPricing.errorNoPrice'));
-      return;
-    }
-    const next = customPricingFormApi.upsertOverride(pricingEdit?.entries || [], entry);
-    saveButton.disabled = true;
-    try {
-      await saveSettings({ customModelPricing: next }, pricingEdit?.base);
-      closeForm();
-      renderCustomPricing();
-    } catch (error) {
-      showError(t(window.TokenMonitorSyncContentForm.isConflictError(error) ? 'settings.sync.content.conflict' : 'settings.customPricing.saveFailed'));
-    } finally {
-      saveButton.disabled = false;
-    }
-  });
-
-  renderCustomPricing();
-}
-
-function setupCursorAccountUI() {
- for (const owner of Object.values(legacyAccountOwners)) owner.setup?.();
-}
-
-function initSettingsAnimationWrappers() {
-  const selectors = [
-    '.settings-section-details',
-    '.cursor-settings-details',
-    '.advanced-settings-details',
-    '.app-update-notes-details',
-    '.hub-mode-fields',
-    '.presence-feature-body',
-    '#opencodeManualPanel',
-    '#cursorManualPanel',
-    '.credential-manual-panel'
-  ].join(', ');
-
-  document.querySelectorAll(selectors).forEach(el => {
-    if (el.children.length === 1 && el.firstChild.classList?.contains('accordion-animation-inner')) return;
-
-    const inner = document.createElement('div');
-    // Keep specific class for specific paddings, but add common class for animation
-    const innerSpecificClass = el.classList.contains('cursor-settings-details')
-      ? 'cursor-settings-details-inner'
-      : el.classList.contains('settings-section-details')
-        ? 'settings-section-details-inner'
-        : '';
-
-    inner.className = ['accordion-animation-inner', innerSpecificClass].filter(Boolean).join(' ');
-    while (el.firstChild) {
-      inner.appendChild(el.firstChild);
-    }
-    el.appendChild(inner);
-    el.classList.add('accordion-animated-container');
-  });
-}
-
-initSettingsAnimationWrappers();
-syncContentForm = window.TokenMonitorSyncContentForm.createSyncContentForm({
-  document, bridge: window.tokenMonitor, t, saveSettings, getSettings: () => state.settings
-});
-setupSettingsAccordion(
-  document.getElementById('syncContentGroup'), document.getElementById('syncContentToggle'),
-  document.getElementById('syncContentDetails'), expanded => syncContentForm.setExpanded(expanded)
-);
-setupSettingsSections();
-displaySettings = window.TokenMonitorDisplaySettings.create({
-  document, root: document.getElementById('windowSettingsDetails').querySelector('.settings-section-details-inner'),
-  t, platform: () => state.appInfo?.platform, settings: () => state.settings,
-  helpPopover: window.TokenMonitorHelpPopover,
-  cancelScroll: cancelSettingsScrollAnchorOnInteraction,
-  stopWindowShortcutRecording
-});
-let legacyAccountOwners;
-function createLegacyAccountOwners() {
- const owners = {};
- owners.codex = window.TokenMonitorCodexAccountOwner.create({ document, window, providerLabel: LIMIT_PROVIDERS.find(entry => entry.id === 'codex').label, initial: {codexSignInBusy: state.codexSignInBusy, codexLoginStatus: state.codexLoginStatus, codexWorkspaceChoices: state.codexWorkspaceChoices, codexWorkspaceId: state.codexWorkspaceId, codexLoginUrl: state.codexLoginUrl, codexLoginOutput: state.codexLoginOutput, codexAccountError: state.codexAccountError, codexSignInFlowId: state.codexSignInFlowId, codexAccountExpanded: state.codexAccountExpanded}, getSettings: () => state.settings, getAccountContext: () => limitAccountContext('codex'), accountControl: codexAccountControl, getActiveAccount: () => state.codexActiveAccount, setDetailTooltip: (...args) => limitWindowsView.setDetailTooltip(...args), preserveScroll: preserveSettingsPanelScroll, localProviderStatuses, applySettings: settings => applyPersistedSettings(settings, state.settingsPushRevision), setAccountGroupExpanded: (...args) => setAccountGroupExpanded(...args), accountShellApi, t: (...args) => t(...args), isSettingsSurfaceVisible: (...args) => isSettingsSurfaceVisible(...args), renderSettingsSummaries: (...args) => renderSettingsSummaries(...args), limitProviderPresentationApi, accountIdentityApi, refreshStats: (...args) => refreshStats(...args), copyToClipboard: (...args) => copyToClipboard(...args) });
- Object.defineProperty(state, 'codexSignInBusy', { configurable: true, get: () => owners.codex.state.codexSignInBusy, set: value => { owners.codex.state.codexSignInBusy = value; } });
- Object.defineProperty(state, 'codexLoginStatus', { configurable: true, get: () => owners.codex.state.codexLoginStatus, set: value => { owners.codex.state.codexLoginStatus = value; } });
- Object.defineProperty(state, 'codexWorkspaceChoices', { configurable: true, get: () => owners.codex.state.codexWorkspaceChoices, set: value => { owners.codex.state.codexWorkspaceChoices = value; } });
- Object.defineProperty(state, 'codexWorkspaceId', { configurable: true, get: () => owners.codex.state.codexWorkspaceId, set: value => { owners.codex.state.codexWorkspaceId = value; } });
- Object.defineProperty(state, 'codexLoginUrl', { configurable: true, get: () => owners.codex.state.codexLoginUrl, set: value => { owners.codex.state.codexLoginUrl = value; } });
- Object.defineProperty(state, 'codexLoginOutput', { configurable: true, get: () => owners.codex.state.codexLoginOutput, set: value => { owners.codex.state.codexLoginOutput = value; } });
- Object.defineProperty(state, 'codexAccountError', { configurable: true, get: () => owners.codex.state.codexAccountError, set: value => { owners.codex.state.codexAccountError = value; } });
- Object.defineProperty(state, 'codexSignInFlowId', { configurable: true, get: () => owners.codex.state.codexSignInFlowId, set: value => { owners.codex.state.codexSignInFlowId = value; } });
- Object.defineProperty(state, 'codexAccountExpanded', { configurable: true, get: () => owners.codex.state.codexAccountExpanded, set: value => { owners.codex.state.codexAccountExpanded = value; } });
- owners.cursor = window.TokenMonitorCursorAccountOwner.create({ document, window, providerLabel: LIMIT_PROVIDERS.find(entry => entry.id === 'cursor').label, initial: {cursorAccount: state.cursorAccount, cursorAccountExpanded: state.cursorAccountExpanded}, getSettings: () => state.settings, getAccountContext: () => limitAccountContext('cursor'), preserveScroll: preserveSettingsPanelScroll, localProviderStatuses, applySettings: settings => applyPersistedSettings(settings, state.settingsPushRevision), setAccountGroupExpanded: (...args) => setAccountGroupExpanded(...args), isSettingsSurfaceVisible: (...args) => isSettingsSurfaceVisible(...args), accountShellApi, t: (...args) => t(...args), accountShellErrors, setCursorStatusText: (...args) => setCursorStatusText(...args), setSettingsSectionExpanded: (...args) => setSettingsSectionExpanded(...args), renderSettingsSummaries: (...args) => renderSettingsSummaries(...args), limitProviderPresentationApi, refreshStats: (...args) => refreshStats(...args), setAccountShellError: (...args) => setAccountShellError(...args), accountProfileSaves });
- Object.defineProperty(state, 'cursorAccount', { configurable: true, get: () => owners.cursor.state.cursorAccount, set: value => { owners.cursor.state.cursorAccount = value; } });
- Object.defineProperty(state, 'cursorAccountExpanded', { configurable: true, get: () => owners.cursor.state.cursorAccountExpanded, set: value => { owners.cursor.state.cursorAccountExpanded = value; } });
- owners.antigravity = window.TokenMonitorAntigravityAccountOwner.create({ document, window, providerLabel: LIMIT_PROVIDERS.find(entry => entry.id === 'antigravity').label, initial: {antigravityAccountError: state.antigravityAccountError, antigravitySignInBusy: state.antigravitySignInBusy, antigravityAccountExpanded: state.antigravityAccountExpanded}, getSettings: () => state.settings, getAccountContext: () => limitAccountContext('antigravity'), preserveScroll: preserveSettingsPanelScroll, localProviderStatuses, strictLocalProviderStatuses, applySettings: settings => applyPersistedSettings(settings, state.settingsPushRevision), setAccountGroupExpanded: (...args) => setAccountGroupExpanded(...args), isSettingsSurfaceVisible: (...args) => isSettingsSurfaceVisible(...args), accountShellApi, t: (...args) => t(...args), renderSettingsSummaries: (...args) => renderSettingsSummaries(...args), limitProviderPresentationApi, translatedLimitProviderTag: (...args) => translatedLimitProviderTag(...args), refreshStats: (...args) => refreshStats(...args) });
- Object.defineProperty(state, 'antigravityAccountError', { configurable: true, get: () => owners.antigravity.state.antigravityAccountError, set: value => { owners.antigravity.state.antigravityAccountError = value; } });
- Object.defineProperty(state, 'antigravitySignInBusy', { configurable: true, get: () => owners.antigravity.state.antigravitySignInBusy, set: value => { owners.antigravity.state.antigravitySignInBusy = value; } });
- Object.defineProperty(state, 'antigravityAccountExpanded', { configurable: true, get: () => owners.antigravity.state.antigravityAccountExpanded, set: value => { owners.antigravity.state.antigravityAccountExpanded = value; } });
- owners.mimo = window.TokenMonitorMimoAccountOwner.create({ document, window, providerLabel: LIMIT_PROVIDERS.find(entry => entry.id === 'mimo').label, initial: {mimoAccountError: state.mimoAccountError, mimoAccountExpanded: state.mimoAccountExpanded}, getSettings: () => state.settings, getAccountContext: () => limitAccountContext('mimo'), preserveScroll: preserveSettingsPanelScroll, localProviderStatuses, applySettings: settings => applyPersistedSettings(settings, state.settingsPushRevision), setAccountGroupExpanded: (...args) => setAccountGroupExpanded(...args), t: (...args) => t(...args), isSettingsSurfaceVisible: (...args) => isSettingsSurfaceVisible(...args), accountShellApi, renderSettingsSummaries: (...args) => renderSettingsSummaries(...args), translatedLimitProviderTag: (...args) => translatedLimitProviderTag(...args), limitProviderPresentationApi, refreshStats: (...args) => refreshStats(...args) });
- Object.defineProperty(state, 'mimoAccountError', { configurable: true, get: () => owners.mimo.state.mimoAccountError, set: value => { owners.mimo.state.mimoAccountError = value; } });
- Object.defineProperty(state, 'mimoAccountExpanded', { configurable: true, get: () => owners.mimo.state.mimoAccountExpanded, set: value => { owners.mimo.state.mimoAccountExpanded = value; } });
- owners.workbuddy = window.TokenMonitorWorkbuddyAccountOwner.create({ document, window, providerLabel: LIMIT_PROVIDERS.find(entry => entry.id === 'workbuddy').label, initial: {workbuddyAccountsRevision: state.workbuddyAccountsRevision, workbuddyMutationBusy: state.workbuddyMutationBusy, workbuddySignInBusy: state.workbuddySignInBusy, workbuddyCancelBusy: state.workbuddyCancelBusy, workbuddyAccountError: state.workbuddyAccountError, workbuddyLoginAttempt: state.workbuddyLoginAttempt, workbuddyPendingLoginResult: state.workbuddyPendingLoginResult, workbuddyLoginStatusKey: state.workbuddyLoginStatusKey, workbuddyAccountExpanded: state.workbuddyAccountExpanded}, getSettings: () => state.settings, getAccountContext: () => limitAccountContext('workbuddy'), preserveScroll: preserveSettingsPanelScroll, localProviderStatuses, applySettings: settings => applyPersistedSettings(settings, state.settingsPushRevision), t: (...args) => t(...args), renderSettingsSummaries: (...args) => renderSettingsSummaries(...args), renderSubscriptionSettings: (...args) => renderSubscriptionSettings(...args), refreshStats: (...args) => refreshStats(...args), accountShellApi, accountIdentityApi, translatedLimitProviderTag: (...args) => translatedLimitProviderTag(...args), limitProviderPresentationApi, setAccountGroupExpanded: (...args) => setAccountGroupExpanded(...args) });
- Object.defineProperty(state, 'workbuddyAccountsRevision', { configurable: true, get: () => owners.workbuddy.state.workbuddyAccountsRevision, set: value => { owners.workbuddy.state.workbuddyAccountsRevision = value; } });
- Object.defineProperty(state, 'workbuddyMutationBusy', { configurable: true, get: () => owners.workbuddy.state.workbuddyMutationBusy, set: value => { owners.workbuddy.state.workbuddyMutationBusy = value; } });
- Object.defineProperty(state, 'workbuddySignInBusy', { configurable: true, get: () => owners.workbuddy.state.workbuddySignInBusy, set: value => { owners.workbuddy.state.workbuddySignInBusy = value; } });
- Object.defineProperty(state, 'workbuddyCancelBusy', { configurable: true, get: () => owners.workbuddy.state.workbuddyCancelBusy, set: value => { owners.workbuddy.state.workbuddyCancelBusy = value; } });
- Object.defineProperty(state, 'workbuddyAccountError', { configurable: true, get: () => owners.workbuddy.state.workbuddyAccountError, set: value => { owners.workbuddy.state.workbuddyAccountError = value; } });
- Object.defineProperty(state, 'workbuddyLoginAttempt', { configurable: true, get: () => owners.workbuddy.state.workbuddyLoginAttempt, set: value => { owners.workbuddy.state.workbuddyLoginAttempt = value; } });
- Object.defineProperty(state, 'workbuddyPendingLoginResult', { configurable: true, get: () => owners.workbuddy.state.workbuddyPendingLoginResult, set: value => { owners.workbuddy.state.workbuddyPendingLoginResult = value; } });
- Object.defineProperty(state, 'workbuddyLoginStatusKey', { configurable: true, get: () => owners.workbuddy.state.workbuddyLoginStatusKey, set: value => { owners.workbuddy.state.workbuddyLoginStatusKey = value; } });
- Object.defineProperty(state, 'workbuddyAccountExpanded', { configurable: true, get: () => owners.workbuddy.state.workbuddyAccountExpanded, set: value => { owners.workbuddy.state.workbuddyAccountExpanded = value; } });
- owners.claude = window.TokenMonitorClaudeAccountOwner.create({ document, window, strictLocalProviderStatuses, providerLabel: LIMIT_PROVIDERS.find(entry => entry.id === 'claude').label, accountShellApi, initial: {}, getSettings: () => state.settings, getAccountContext: () => limitAccountContext('claude'), preserveScroll: preserveSettingsPanelScroll, localProviderStatuses, applySettings: settings => applyPersistedSettings(settings, state.settingsPushRevision), t: (...args) => t(...args), setAccountPanelMessage: (...args) => setAccountPanelMessage(...args), renderExternalProviderStatus: (...args) => renderExternalProviderStatus(...args), commitAccountCredential: (...args) => commitAccountCredential(...args), refreshStats: (...args) => refreshStats(...args), apiKeyAccountStatusText: (...args) => apiKeyAccountStatusText(...args), limitProviderEnabled: (...args) => limitProviderEnabled(...args), currentLocale: (...args) => currentLocale(...args) });
-
- owners.opencode = window.TokenMonitorOpencodeAccountOwner.create({ document, window, providerLabel: LIMIT_PROVIDERS.find(entry => entry.id === 'opencode').label, initial: {opencodeProfileCount: state.opencodeProfileCount}, getSettings: () => state.settings, getAccountContext: () => limitAccountContext('opencode'), preserveScroll: preserveSettingsPanelScroll, localProviderStatuses, applySettings: settings => applyPersistedSettings(settings, state.settingsPushRevision), setAccountGroupExpanded: (...args) => setAccountGroupExpanded(...args), isSettingsSurfaceVisible: (...args) => isSettingsSurfaceVisible(...args), renderAccountShellError: (...args) => renderAccountShellError(...args), accountProfileRequests, accountProfileStatuses, t: (...args) => t(...args), renderSettingsSummaries: (...args) => renderSettingsSummaries(...args), setAccountShellError: (...args) => setAccountShellError(...args), accountShellApi, encodeURIComponent: (...args) => encodeURIComponent(...args), accountProfileSaves });
- Object.defineProperty(state, 'opencodeProfileCount', { configurable: true, get: () => owners.opencode.state.opencodeProfileCount, set: value => { owners.opencode.state.opencodeProfileCount = value; } });
- owners.minimax = window.TokenMonitorMinimaxAccountOwner.create({ document, window, providerLabel: LIMIT_PROVIDERS.find(entry => entry.id === 'minimax').label, initial: {minimaxAccountExpanded: state.minimaxAccountExpanded}, getSettings: () => state.settings, getAccountContext: () => limitAccountContext('minimax'), preserveScroll: preserveSettingsPanelScroll, localProviderStatuses, applySettings: settings => applyPersistedSettings(settings, state.settingsPushRevision), limitProviderEnabled: (...args) => limitProviderEnabled(...args), limitProviderPresentationApi, accountShellApi, t: (...args) => t(...args), translatedLimitProviderTag: (...args) => translatedLimitProviderTag(...args), apiKeyAccountStatusText: (...args) => apiKeyAccountStatusText(...args), isSettingsSurfaceVisible: (...args) => isSettingsSurfaceVisible(...args), accountProfileRequests, accountProfileSaves, setAccountShellError: (...args) => setAccountShellError(...args), refreshStats: (...args) => refreshStats(...args), renderSettingsSummaries: (...args) => renderSettingsSummaries(...args), setExternalAccountExpanded: (...args) => setExternalAccountExpanded(...args) });
- Object.defineProperty(state, 'minimaxAccountExpanded', { configurable: true, get: () => owners.minimax.state.minimaxAccountExpanded, set: value => { owners.minimax.state.minimaxAccountExpanded = value; } });
- owners.thirdparty = window.TokenMonitorThirdpartyAccountOwner.create({ document, window, providerLabel: LIMIT_PROVIDERS.find(entry => entry.id === 'thirdparty').label, initial: {thirdPartyAccountExpanded: state.thirdPartyAccountExpanded}, getSettings: () => state.settings, getAccountContext: () => limitAccountContext('thirdparty'), preserveScroll: preserveSettingsPanelScroll, localProviderStatuses, applySettings: settings => applyPersistedSettings(settings, state.settingsPushRevision), setAccountGroupExpanded: (...args) => setAccountGroupExpanded(...args), t: (...args) => t(...args), limitProviderPresentationApi, optionalFiniteNumber: (...args) => optionalFiniteNumber(...args), formatCompactMoney: (...args) => formatCompactMoney(...args), currentLocale: (...args) => currentLocale(...args), limitProviderEnabled: (...args) => limitProviderEnabled(...args), accountShellApi, renderSettingsSummaries: (...args) => renderSettingsSummaries(...args), setAccountShellError: (...args) => setAccountShellError(...args), isSettingsSurfaceVisible: (...args) => isSettingsSurfaceVisible(...args), renderAccountShellError: (...args) => renderAccountShellError(...args), accountProfileRequests, accountProfileSaves, refreshStats: (...args) => refreshStats(...args) });
- Object.defineProperty(state, 'thirdPartyAccountExpanded', { configurable: true, get: () => owners.thirdparty.state.thirdPartyAccountExpanded, set: value => { owners.thirdparty.state.thirdPartyAccountExpanded = value; } });
- return owners;
-}
-legacyAccountOwners = createLegacyAccountOwners();
-setupCursorAccountUI();
-setupCustomPricingUI();
-setupModelAliasesUI();
 const selectProviderIcons = new Map();
 const appSelects = window.TokenMonitorAppSelects.mount({
   document, t, fonts: fontSettingsApi,
